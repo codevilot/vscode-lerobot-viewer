@@ -1,0 +1,47 @@
+:root {
+  color-scheme: dark;
+  --vscode-foreground: #dce2ec;
+  --vscode-editor-background: #11151c;
+  --vscode-sideBar-background: #181e28;
+  --vscode-panel-border: #323c4b;
+  --vscode-focusBorder: #6dbaff;
+  --vscode-descriptionForeground: #a3adbd;
+  --vscode-button-background: #28649c;
+  --vscode-button-foreground: #fff;
+  --vscode-button-hoverBackground: #347bbd;
+  --vscode-input-background: #181e28;
+  --vscode-input-foreground: #dce2ec;
+  --vscode-input-border: #3a4657;
+  --vscode-list-hoverBackground: #252f3e;
+  --vscode-list-activeSelectionBackground: #294360;
+  --vscode-editor-font-family: ui-monospace, monospace;
+  --vscode-errorForeground: #ff9d94;
+}
+
+.browser-shell { display: flex; flex-direction: column; height: 100%; }
+.browser-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  padding: .85rem 1.25rem;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+.browser-toolbar h1 { font-size: 1rem; font-weight: 650; }
+.browser-toolbar button, .browser-toolbar select {
+  padding: .35rem .65rem;
+  border-radius: .3rem;
+  border: 1px solid var(--vscode-input-border);
+  background: var(--vscode-input-background);
+}
+.browser-toolbar button:hover { background: var(--vscode-list-hoverBackground); }
+.browser-toolbar button:first-of-type { background: var(--vscode-button-background); }
+.browser-toolbar button:disabled { opacity: .5; cursor: default; }
+.browser-toolbar label { display: flex; align-items: center; gap: .4rem; font-size: .85rem; }
+.browser-dataset { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-content { min-height: 0; flex: 1; overflow: auto; }
+.browser-welcome { display: grid; gap: .55rem; padding: clamp(1.25rem, 5vw, 4rem); }
+.browser-welcome h2 { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 650; }
+.browser-welcome p, .browser-status { color: var(--vscode-descriptionForeground); }
+.browser-status, .browser-error { padding: .6rem 1.25rem; }
+.browser-error { color: var(--vscode-errorForeground); }

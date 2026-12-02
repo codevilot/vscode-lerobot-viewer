@@ -21,6 +21,16 @@ Browse, scrub and inspect Hugging Face [LeRobot](https://github.com/huggingface/
 3. Click the LeRobot icon in the activity bar — datasets are auto-detected.
 4. Click an episode to preview, or click **Metadata** to open the full schema viewer.
 
+### Browser viewer
+
+Open the [GitHub Pages viewer](https://codevilot.github.io/vscode-lerobot-viewer/), select
+**Open Dataset Folder**, and choose a local folder containing `meta/info.json`.
+The browser viewer supports read-only previews of v2.0, v2.1, and v3.0 datasets.
+Videos and Parquet files are read on your device.
+
+For local development, run `npm run build:web` and serve `dist/browser` over HTTP.
+GitHub Pages serves the static output from the `gh-pages` branch.
+
 ### Remote (SSH) datasets
 
 The toolbar's 🌐 button opens a wizard:

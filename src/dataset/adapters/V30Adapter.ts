@@ -25,8 +25,7 @@
 //   2. `meta/episodes/episodes_metadata.json`
 //   3. directory scan + warning
 
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
+import { fs, openParquet, path } from "#dataset-platform";
 import type { LeRobotEpisode, LeRobotInfo, ShardLocation, TaskInfo } from "../../types";
 
 // hyparquet is ESM-only; lazy-load via dynamic import so this module stays
@@ -126,8 +125,8 @@ export class V30Adapter implements DatasetAdapter {
     const file = path.join(ctx.root, "meta", "tasks.parquet");
     if (!(await exists(file))) return [];
     try {
-      const { parquetReadObjects, asyncBufferFromFile } = await getHyparquet();
-      const buffer = await asyncBufferFromFile(file);
+      const { parquetReadObjects } = await getHyparquet();
+      const buffer = await openParquet(file);
       const rows = (await parquetReadObjects({ file: buffer })) as Record<string, unknown>[];
       return rows
         .map((row, i): TaskInfo => {
@@ -225,7 +224,7 @@ async function listEpisodeShardFiles(root: string): Promise<string[]> {
   }
   for (const chunk of chunks.sort()) {
     const chunkPath = path.join(base, chunk);
-    let stat: import("node:fs").Stats;
+    let stat: { isDirectory(): boolean };
     try {
       stat = await fs.stat(chunkPath);
     } catch {
@@ -244,10 +243,10 @@ async function listEpisodeShardFiles(root: string): Promise<string[]> {
 }
 
 async function readEpisodesFromParquet(files: string[]): Promise<LeRobotEpisode[]> {
-  const { parquetReadObjects, asyncBufferFromFile } = await getHyparquet();
+  const { parquetReadObjects } = await getHyparquet();
   const out: LeRobotEpisode[] = [];
   for (const file of files) {
-    const buffer = await asyncBufferFromFile(file);
+    const buffer = await openParquet(file);
     const rows = (await parquetReadObjects({ file: buffer })) as Record<string, unknown>[];
     if (rows.length === 0) continue;
     const videoKeys = discoverVideoKeys(Object.keys(rows[0]));

@@ -12,8 +12,7 @@
 //
 // Pure Node so it runs both inside the extension host and the test runner.
 
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
+import { fs, path } from "#dataset-platform";
 import type { DatasetVersion } from "../types";
 import { exists, readJson } from "./adapters/util";
 

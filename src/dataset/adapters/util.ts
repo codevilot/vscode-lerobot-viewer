@@ -10,11 +10,12 @@ export async function readJson(file: string): Promise<Record<string, unknown>> {
   return JSON.parse(text) as Record<string, unknown>;
 }
 
-export async function readJsonlIfExists(file: string): Promise<Record<string, unknown>[] | undefined> {
+export async function readJsonlIfExists(file: string, strict = false): Promise<Record<string, unknown>[] | undefined> {
   let text: string;
   try {
     text = await fs.readFile(file, "utf8");
-  } catch {
+  } catch (error) {
+    if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return undefined;
   }
   const out: Record<string, unknown>[] = [];
@@ -22,8 +23,13 @@ export async function readJsonlIfExists(file: string): Promise<Record<string, un
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
-      out.push(JSON.parse(trimmed) as Record<string, unknown>);
-    } catch {
+      const record = JSON.parse(trimmed) as Record<string, unknown>;
+      if (strict && (!record || typeof record !== "object" || Array.isArray(record))) {
+        throw new Error("Expected a JSON object");
+      }
+      out.push(record);
+    } catch (error) {
+      if (strict) throw new Error(`Invalid JSONL in ${file}`, { cause: error });
       // Skip malformed lines silently — caller already logs file path.
     }
   }
@@ -35,8 +41,11 @@ export async function readJsonlIfExists(file: string): Promise<Record<string, un
  * newline is appended so the file is a valid text file.
  */
 export async function writeJsonl(file: string, records: Record<string, unknown>[]): Promise<void> {
-  const lines = records.map((r) => JSON.stringify(r)).join("\n") + "\n";
-  await fs.writeFile(file, lines, "utf8");
+  await fs.writeFile(file, serializeJsonl(records), "utf8");
+}
+
+export function serializeJsonl(records: Record<string, unknown>[]): string {
+  return records.map((record) => JSON.stringify(record)).join("\n") + "\n";
 }
 
 export async function exists(p: string): Promise<boolean> {

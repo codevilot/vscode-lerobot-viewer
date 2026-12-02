@@ -90,6 +90,58 @@ test("deleteV2Episodes rejects missing episode indexes before mutating files", a
   assert.deepEqual(episodes.map((episode) => episode.episode_index), [0]);
 });
 
+test("invalid info leaves episode records, stats and data available for retry", async () => {
+  const episodes = '{"episode_index":0,"length":5}\n';
+  const root = await makeTempDataset({
+    "meta/info.json": "broken",
+    "meta/episodes.jsonl": episodes,
+    "meta/episodes_stats.jsonl": episodes,
+    "data/chunk-000/episode_000000.parquet": "episode data",
+  });
+  tempRoots.push(root);
+  const read = (file: string) => fs.readFile(path.join(root, file), "utf8");
+
+  await assert.rejects(deleteV2Episodes(root, snapshot(root), [0]), SyntaxError);
+  assert.equal(await read("meta/episodes.jsonl"), episodes);
+  assert.equal(await read("meta/episodes_stats.jsonl"), episodes);
+  assert.equal(await read("data/chunk-000/episode_000000.parquet"), "episode data");
+
+  await fs.writeFile(path.join(root, "meta/info.json"), '{"total_episodes":1,"total_frames":5}');
+  assert.deepEqual((await deleteV2Episodes(root, snapshot(root), [0])).deleted, [0]);
+});
+
+test("deletion restores an earlier file when a later media path is a directory", async () => {
+  const episodes = '{"episode_index":1,"length":6}\n';
+  const root = await makeTempDataset({
+    "meta/info.json": '{"total_episodes":1,"total_frames":6}',
+    "meta/episodes.jsonl": episodes,
+    "data/chunk-000/episode_000001.parquet": "episode data",
+    "videos/chunk-000/observation.images.front/episode_000001.mp4/nested": "keep me",
+  });
+  tempRoots.push(root);
+
+  await assert.rejects(deleteV2Episodes(root, snapshot(root), [1]), /Expected an episode file/);
+  assert.equal(await fs.readFile(path.join(root, "meta/episodes.jsonl"), "utf8"), episodes);
+  assert.equal(await fs.readFile(path.join(root, "data/chunk-000/episode_000001.parquet"), "utf8"), "episode data");
+  assert.equal(await fs.readFile(path.join(root, "videos/chunk-000/observation.images.front/episode_000001.mp4/nested"), "utf8"), "keep me");
+});
+
+test("concurrent deletions preserve both edits", async () => {
+  const root = await makeTempDataset({
+    "meta/info.json": '{"total_episodes":3,"total_frames":18}',
+    "meta/episodes.jsonl": '{"episode_index":0,"length":5}\n{"episode_index":1,"length":6}\n{"episode_index":2,"length":7}\n',
+  });
+  tempRoots.push(root);
+  const previous = snapshot(root);
+  await Promise.all([deleteV2Episodes(root, previous, [0]), deleteV2Episodes(root, previous, [1])]);
+
+  const episodes = await readJsonl(path.join(root, "meta/episodes.jsonl"));
+  assert.deepEqual(episodes.map((episode) => episode.episode_index), [2]);
+  const info = JSON.parse(await fs.readFile(path.join(root, "meta/info.json"), "utf8"));
+  assert.equal(info.total_episodes, 1);
+  assert.equal(info.total_frames, 7);
+});
+
 function snapshot(root: string): DatasetSnapshot {
   return {
     descriptor: { id: `local:${root}`, name: path.basename(root), root, source: "manual" },

@@ -19,9 +19,8 @@ const ASIDE_DEFAULT = 620;
 // fall back to a top/bottom 50/50 stack: videos up top, signals below.
 const STACK_THRESHOLD_PX = 720;
 
-export function App({ initial }: { initial: EpisodePreviewData }) {
+export function App({ data, signalsLoading }: { data: EpisodePreviewData; signalsLoading: boolean }) {
   const bridge = useMemo(() => getBridge(), []);
-  const [data, setData] = useState<EpisodePreviewData>(initial);
   const [focusedCamera, setFocusedCamera] = useState<string | undefined>();
   const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
   const [asideWidth, setAsideWidth] = useState<number>(() => {
@@ -107,22 +106,7 @@ export function App({ initial }: { initial: EpisodePreviewData }) {
   useEffect(() => {
     playback.setIsPlaying(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.episode.episodeIndex]);
-
-  useEffect(() => {
-    const off = bridge.onMessage((msg) => {
-      if (msg.type === "init") {
-        setData(msg.data);
-      } else if (msg.type === "init-meta") {
-        // Stage 1 — paint videos + meta now, keep any existing
-        // signals around (Root passes us a stitched merge).
-        setData((prev) => ({ ...prev, ...msg.data }));
-      } else if (msg.type === "init-signals") {
-        setData((prev) => ({ ...prev, ...msg.data }));
-      }
-    });
-    return () => off();
-  }, [bridge]);
+  }, [data.dataset.id, data.episode.episodeIndex]);
 
   useEffect(() => {
     bridge.postMessage({ type: "frame-changed", frame: playback.frame });
@@ -256,6 +240,8 @@ export function App({ initial }: { initial: EpisodePreviewData }) {
         <EpisodeMetaHeader data={data} />
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin px-4 pb-6">
           <SignalGrid
+            loading={signalsLoading}
+            warning={data.signalsWarning}
             stateSeries={data.state}
             actionSeries={data.action}
             stateNames={data.stateNames}

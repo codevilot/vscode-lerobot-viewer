@@ -8,6 +8,8 @@
 import { useMemo } from "react";
 
 interface Props {
+  loading: boolean;
+  warning?: string;
   stateSeries?: number[][];
   actionSeries?: number[][];
   stateNames?: string[];
@@ -31,6 +33,8 @@ const CHART_VB_W = 400;
 const CHART_VB_H = 36;
 
 export function SignalGrid({
+  loading,
+  warning,
   stateSeries,
   actionSeries,
   stateNames,
@@ -60,17 +64,13 @@ export function SignalGrid({
     [actionSeries, cursorFrame, totalFrames],
   );
 
-  // Signals arrive in a separate message from the initial paint, so
-  // both being undefined means decode is still running. Treat empty
-  // arrays (decoded but no rows) as "no signals" rather than loading.
-  const loading = stateSeries === undefined && actionSeries === undefined;
   if (loading) {
     return <SignalsSkeleton />;
   }
   if (dims === 0) {
     return (
       <div className="rounded-xl border border-dashed border-vscode-border p-6 text-center text-[12px] text-vscode-muted">
-        No state or action signals in this episode.
+        {warning ?? "No state or action signals in this episode."}
       </div>
     );
   }

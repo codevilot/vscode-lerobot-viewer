@@ -30,3 +30,4 @@ tailwind.config.js
 **/*.ts
 **/*.tsx
 examples/**
+scripts/**

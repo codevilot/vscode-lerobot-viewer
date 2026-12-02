@@ -13,6 +13,7 @@ import type SftpClient from "ssh2-sftp-client";
 import * as vscode from "vscode";
 import { log, logError } from "../../log";
 import type { DatasetDescriptor, SshTarget } from "../../types";
+import { downloadAtomically, ensureCachedFile } from "./cacheFile";
 import { withSftp } from "./connection";
 
 export function sshCacheRoot(context: vscode.ExtensionContext): string {
@@ -133,27 +134,21 @@ export async function ensureSshFile(
   relativePath: string,
   progress?: (msg: string) => void,
 ): Promise<void> {
-  if (descriptor.source !== "ssh" || !descriptor.ssh || !descriptor.root) return;
-  const localPath = nodePath.join(descriptor.root, relativePath);
-  let needsDownload = false;
-  try {
-    await fs.access(localPath);
-  } catch {
-    needsDownload = true;
-  }
-  if (needsDownload) {
-    await fs.mkdir(nodePath.dirname(localPath), { recursive: true });
-    await withSftp(descriptor.ssh, async (sftp) => {
-      const remotePath = posix.join(descriptor.ssh!.remotePath, toPosix(relativePath));
+  const { ssh, root } = descriptor;
+  if (descriptor.source !== "ssh" || !ssh || !root) return;
+  const localPath = nodePath.join(root, relativePath);
+  await ensureCachedFile(localPath, (destination) =>
+    withSftp(ssh, async (sftp) => {
+      const remotePath = posix.join(ssh.remotePath, toPosix(relativePath));
       progress?.(`Downloading ${relativePath}`);
       log(`SSH fetch ${remotePath} → ${localPath}`);
-      await sftp.fastGet(remotePath, localPath);
-    });
-  }
+      await sftp.fastGet(remotePath, destination);
+    }),
+  );
   // Cache hit OR fresh download both count as "user is actively
   // using this dataset" — refresh the stale-cache sentinel so the
   // sweep on next activate keeps this directory.
-  await touchSshCacheAccess(descriptor.root);
+  await touchSshCacheAccess(root);
 }
 
 async function mirrorDir(
@@ -177,7 +172,7 @@ async function mirrorDir(
         `Downloading meta/${posix.relative(posix.join(remoteDir, ".."), remotePath)}`,
       );
       try {
-        await sftp.fastGet(remotePath, localPath);
+        await downloadAtomically(localPath, (destination) => sftp.fastGet(remotePath, destination));
       } catch (err) {
         logError(`mirror ${remotePath}`, err);
       }

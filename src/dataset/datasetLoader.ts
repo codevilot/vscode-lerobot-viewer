@@ -18,7 +18,8 @@ import { detectDatasetVersion } from "./DatasetVersionDetector";
 import { getAdapter } from "./adapters";
 import type { DatasetAdapter, VideoLocation } from "./adapters";
 import { buildDataPath, buildVideoPath, classifyFeatures, exists } from "./adapters/util";
-import { ensureSshFile } from "./ssh";
+import { ensureHuggingFaceMetadata } from "./huggingface";
+import { ensureRemoteDatasetFile, isRemoteDataset } from "./remoteFile";
 
 export async function isLeRobotDataset(root: string): Promise<boolean> {
   return exists(path.join(root, "meta", "info.json"));
@@ -30,6 +31,7 @@ export async function loadDataset(descriptor: DatasetDescriptor): Promise<Datase
       `Dataset ${descriptor.name} has no local root; remote-only loading is not yet implemented.`,
     );
   }
+  if (descriptor.source === "huggingface") await ensureHuggingFaceMetadata(descriptor);
   const detection = await detectDatasetVersion(descriptor.root);
   log(`Dataset version for ${descriptor.name}: ${detection.version} (${detection.reason})`);
 
@@ -153,26 +155,13 @@ export async function resolveVideoUri(
   videoKey: string,
 ): Promise<{ uri: vscode.Uri; location: VideoLocation } | undefined> {
   if (!snapshot.descriptor.root) return undefined;
-  // For SSH datasets, materialize the file before resolving so the adapter's
-  // existence check passes against the local cache mirror.
-  if (snapshot.descriptor.source === "ssh") {
-    const relPath = predictVideoRelative(snapshot, episode, videoKey);
-    if (relPath) {
-      try {
-        await vscode.window.withProgress(
-          {
-            location: vscode.ProgressLocation.Window,
-            title: `LeRobot · ${path.basename(relPath)}`,
-          },
-          async (progress) => {
-            await ensureSshFile(snapshot.descriptor, relPath, (msg) =>
-              progress.report({ message: msg }),
-            );
-          },
-        );
-      } catch (err) {
-        log(`SSH video fetch failed for ${relPath}: ${(err as Error).message}`);
-      }
+  const { descriptor } = snapshot;
+  if (isRemoteDataset(descriptor)) {
+    const relative = predictVideoRelative(snapshot, episode, videoKey);
+    try {
+      await ensureRemoteDatasetFile(descriptor, relative);
+    } catch (err) {
+      log(`${descriptor.source} video fetch failed for ${relative}: ${(err as Error).message}`);
     }
   }
   const adapter = getAdapter(snapshot.version);
@@ -187,7 +176,7 @@ export async function resolveVideoUri(
 
 /**
  * Compute the dataset-relative POSIX path for a video without any I/O.
- * Mirrors the template logic inside the adapters so SSH pre-fetch can
+ * Mirrors the template logic inside the adapters so remote pre-fetch can
  * run before the adapter's existence check.
  */
 function predictVideoRelative(
@@ -210,7 +199,7 @@ function predictVideoRelative(
 
 /**
  * Compute the dataset-relative POSIX path for an episode's data parquet
- * file. Used by parquetReader to pre-fetch from SSH.
+ * file. Used by parquetReader to locate local and remote data files.
  */
 export function predictDataRelative(
   snapshot: DatasetSnapshot,

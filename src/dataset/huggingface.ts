@@ -1,22 +1,19 @@
-// Hugging Face metadata fetcher.
-//
-// We deliberately stay light: only `meta/info.json` and `meta/episodes.jsonl`
-// are pulled, cached locally, and treated like a regular dataset root. Video
-// frames are fetched on demand by their resolved URLs.
-
+import { createWriteStream } from "node:fs";
 import * as fs from "node:fs/promises";
-import * as path from "node:path";
 import * as os from "node:os";
-import * as vscode from "vscode";
-import { log, logError } from "../log";
+import * as path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
 import type { DatasetDescriptor } from "../types";
+import { ensureCachedFile } from "./cacheFile";
 
-const HF_RESOLVE_BASE = "https://huggingface.co";
+const HUB = "https://huggingface.co";
+const METADATA_READY = ".hf-preview-metadata-v1";
+const METADATA_FILE = /^meta\/(?:info\.json|stats\.json|tasks\.(?:jsonl|parquet)|episodes\.jsonl|episodes\/episodes_metadata\.json|episodes\/[^/]+\/[^/]+\.parquet)$/;
 
 export interface FetchOptions {
-  /** Override cache root. Defaults to ~/.cache/lerobot-viewer. */
   cacheDir?: string;
-  /** Optional revision (branch / commit / tag). Defaults to "main". */
   revision?: string;
 }
 
@@ -24,56 +21,89 @@ export async function ensureHuggingFaceDataset(
   repoId: string,
   options: FetchOptions = {},
 ): Promise<DatasetDescriptor> {
+  if (!isValidRepoId(repoId)) throw new Error("Expected a Hugging Face repository in namespace/name format.");
   const revision = options.revision ?? "main";
-  const cacheRoot = options.cacheDir || defaultCacheDir();
-  const datasetRoot = path.join(cacheRoot, "huggingface", sanitize(repoId), revision);
-  await fs.mkdir(path.join(datasetRoot, "meta"), { recursive: true });
-
-  await fetchTo(`${HF_RESOLVE_BASE}/datasets/${repoId}/resolve/${revision}/meta/info.json`, path.join(datasetRoot, "meta", "info.json"));
-  // episodes.jsonl is optional in older datasets — don't hard-fail.
-  try {
-    await fetchTo(
-      `${HF_RESOLVE_BASE}/datasets/${repoId}/resolve/${revision}/meta/episodes.jsonl`,
-      path.join(datasetRoot, "meta", "episodes.jsonl"),
-    );
-  } catch (err) {
-    logError(`fetching episodes.jsonl for ${repoId}`, err);
-  }
-
-  return {
+  const cacheRoot = options.cacheDir || path.join(os.homedir(), ".cache", "lerobot-viewer");
+  const repoCache = repoId.replace(/[^a-zA-Z0-9._-]/g, "_");
+  // Encode slashes in branch names while preserving existing main cache paths.
+  const cacheRevision = encodeURIComponent(revision);
+  if (!cacheRevision || cacheRevision === "." || cacheRevision === "..") throw new Error("Invalid dataset revision.");
+  const descriptor: DatasetDescriptor = {
     id: `hf:${repoId}@${revision}`,
     name: repoId,
-    root: datasetRoot,
+    root: path.join(cacheRoot, "huggingface", repoCache, cacheRevision),
     repoId,
     source: "huggingface",
   };
+  await ensureHuggingFaceMetadata(descriptor);
+  return descriptor;
 }
 
-function defaultCacheDir(): string {
-  return path.join(os.homedir(), ".cache", "lerobot-viewer");
+export async function ensureHuggingFaceMetadata(descriptor: DatasetDescriptor): Promise<void> {
+  if (!descriptor.root || !descriptor.repoId) return;
+
+  await ensureCachedFile(path.join(descriptor.root, METADATA_READY), async (marker) => {
+    await ensureHuggingFaceFile(descriptor, "meta/info.json");
+    const metadata = await listMetadata(descriptor);
+    for (let index = 0; index < metadata.length; index += 8) {
+      await Promise.all(metadata.slice(index, index + 8).map(
+        (file) => ensureHuggingFaceFile(descriptor, file),
+      ));
+    }
+    await fs.writeFile(marker, "");
+  });
 }
 
-function sanitize(repoId: string): string {
-  return repoId.replace(/[^a-zA-Z0-9._-]/g, "_");
-}
-
-async function fetchTo(url: string, dest: string): Promise<void> {
-  log(`HF fetch ${url}`);
-  // Node 18+ ships fetch globally.
-  const res = await fetch(url, { redirect: "follow" });
-  if (!res.ok) {
-    throw new Error(`Hugging Face fetch failed (${res.status} ${res.statusText}) for ${url}`);
+async function listMetadata(descriptor: DatasetDescriptor): Promise<string[]> {
+  const { repo, revision } = hubCoordinates(descriptor);
+  let url: URL | undefined = new URL(`/api/datasets/${repo}/tree/${revision}/meta?recursive=true`, HUB);
+  const files = new Set<string>();
+  while (url) {
+    const response = await fetchChecked(url);
+    const entries = await response.json() as Array<{ type: string; path: string }>;
+    for (const entry of entries) {
+      if (entry.type === "file" && METADATA_FILE.test(entry.path)) files.add(entry.path);
+    }
+    const next = response.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+    url = next ? new URL(next, url) : undefined;
+    if (url && url.origin !== HUB) throw new Error("Unexpected Hugging Face pagination URL.");
   }
-  const buf = Buffer.from(await res.arrayBuffer());
-  await fs.writeFile(dest, buf);
+  return [...files];
+}
+
+export async function ensureHuggingFaceFile(descriptor: DatasetDescriptor, relativePath: string): Promise<void> {
+  if (!descriptor.root) throw new Error("Hugging Face dataset cache is missing.");
+  const segments = relativePath.replace(/\\/g, "/").split("/");
+  if (segments.some((part) => !part || part === "." || part === ".." || part.includes(":"))) {
+    throw new Error("Invalid Hugging Face dataset file path.");
+  }
+  const { repo, revision } = hubCoordinates(descriptor);
+  const encodedPath = segments.map(encodeURIComponent).join("/");
+  const url = new URL(`/datasets/${repo}/resolve/${revision}/${encodedPath}`, HUB);
+  await ensureCachedFile(path.join(descriptor.root, ...segments), async (destination) => {
+    const response = await fetchChecked(url);
+    if (!response.body) throw new Error(`Hugging Face response has no file body: ${url}`);
+    await pipeline(
+      Readable.fromWeb(response.body as ReadableStream<Uint8Array>),
+      createWriteStream(destination),
+    );
+  });
+}
+
+function hubCoordinates(descriptor: DatasetDescriptor) {
+  const repoId = descriptor.repoId;
+  if (!repoId || !isValidRepoId(repoId)) throw new Error("Invalid Hugging Face dataset repository.");
+  const prefix = `hf:${repoId}@`;
+  const revision = descriptor.id.startsWith(prefix) ? descriptor.id.slice(prefix.length) : "main";
+  return { repo: repoId.split("/").map(encodeURIComponent).join("/"), revision: encodeURIComponent(revision) };
+}
+
+async function fetchChecked(url: URL): Promise<Response> {
+  const response = await fetch(url, { redirect: "follow" });
+  if (!response.ok) throw new Error(`Hugging Face fetch failed (${response.status} ${response.statusText}) for ${url}`);
+  return response;
 }
 
 export function isValidRepoId(input: string): boolean {
-  // Loose validation: namespace/name where each segment is non-empty.
-  return /^[\w.-]+\/[\w.-]+$/.test(input);
-}
-
-export function pickHuggingFaceCacheDir(): string {
-  const configured = vscode.workspace.getConfiguration("lerobotViewer").get<string>("huggingfaceCacheDir") ?? "";
-  return configured.trim() || defaultCacheDir();
+  return /^[\w.-]+\/[\w.-]+$/.test(input) && input.split("/").every((part) => part !== "." && part !== "..");
 }

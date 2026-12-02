@@ -6,10 +6,10 @@
 // needing arrow / pyarrow / a Python helper.
 
 import * as path from "node:path";
-import * as vscode from "vscode";
 import type { DatasetSnapshot, LeRobotEpisode } from "../types";
-import { buildDataPath, exists } from "./adapters/util";
-import { ensureSshFile } from "./ssh";
+import { exists } from "./adapters/util";
+import { predictDataRelative } from "./datasetLoader";
+import { ensureRemoteDatasetFile, isRemoteDataset } from "./remoteFile";
 import { log, logError } from "../log";
 
 // Lazy ESM import so this module loads under tsx's CJS pipeline too.
@@ -62,18 +62,13 @@ export async function readEpisodeSignals(
     return { warning: "Dataset has no recognized signal features." };
   }
 
-  const dataPath = resolveDataPath(snapshot, episode);
-  if (!dataPath) return { warning: "Could not infer parquet path from info.json template." };
-  if (snapshot.descriptor.source === "ssh" && !(await exists(dataPath))) {
-    const rel = path.relative(snapshot.descriptor.root, dataPath);
+  const relative = predictDataRelative(snapshot, episode);
+  const dataPath = path.join(snapshot.descriptor.root, relative);
+  if (isRemoteDataset(snapshot.descriptor) && !(await exists(dataPath))) {
     try {
-      await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Window, title: `LeRobot · ${path.basename(rel)}` },
-        async (progress) =>
-          ensureSshFile(snapshot.descriptor, rel, (msg) => progress.report({ message: msg })),
-      );
+      await ensureRemoteDatasetFile(snapshot.descriptor, relative);
     } catch (err) {
-      return { warning: `SSH download failed for ${rel}: ${(err as Error).message}` };
+      return { warning: `${snapshot.descriptor.source} download failed for ${relative}: ${(err as Error).message}` };
     }
   }
   if (!(await exists(dataPath))) {
@@ -144,30 +139,6 @@ export async function readEpisodeSignals(
     logError(`reading parquet ${dataPath}`, err);
     return { warning: `Parquet decode failed: ${(err as Error).message}` };
   }
-}
-
-function resolveDataPath(snapshot: DatasetSnapshot, episode: LeRobotEpisode): string | undefined {
-  const root = snapshot.descriptor.root;
-  if (!root) return undefined;
-  const filled = buildDataPath({
-    template: snapshot.info.dataPath ?? defaultDataTemplate(snapshot.version),
-    chunkIndex: pickChunkIndex(snapshot, episode),
-    fileIndex: episode.dataShard?.fileIndex ?? 0,
-    episodeIndex: episode.episodeIndex,
-  });
-  return path.join(root, filled);
-}
-
-function defaultDataTemplate(version: DatasetSnapshot["version"]): string {
-  return version === "v3.0"
-    ? "data/chunk-{chunk_index:03d}/file-{file_index:03d}.parquet"
-    : "data/chunk-{episode_chunk:03d}/episode_{episode_index:06d}.parquet";
-}
-
-function pickChunkIndex(snapshot: DatasetSnapshot, episode: LeRobotEpisode): number {
-  if (episode.dataShard) return episode.dataShard.chunkIndex;
-  const chunkSize = snapshot.info.chunksSize ?? 1000;
-  return Math.floor(episode.episodeIndex / chunkSize);
 }
 
 function extractMatrix(rows: Record<string, unknown>[], columns: string[]): number[][] {

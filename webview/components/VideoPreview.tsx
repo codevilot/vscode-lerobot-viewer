@@ -7,7 +7,7 @@ interface Props {
   isFocused: boolean;
   onToggleFocus: () => void;
   onHide: () => void;
-  registerVideo: (el: HTMLVideoElement | null) => void;
+  registerVideo: (cameraKey: string, el: HTMLVideoElement | null) => void;
 }
 
 export function VideoPreview({
@@ -21,9 +21,9 @@ export function VideoPreview({
   const ref = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
-    registerVideo(ref.current);
-    return () => registerVideo(null);
-  }, [registerVideo]);
+    registerVideo(camera.key, ref.current);
+    return () => registerVideo(camera.key, null);
+  }, [camera.key, camera.videoUri, registerVideo]);
 
   useEffect(() => {
     const video = ref.current;
@@ -32,8 +32,9 @@ export function VideoPreview({
       if (video.readyState >= 2) {
         void video.play().catch(() => {});
       } else {
-        const onReady = () => { video.play().catch(() => {}); video.removeEventListener("canplay", onReady); };
-        video.addEventListener("canplay", onReady);
+        const onReady = () => { void video.play().catch(() => {}); };
+        video.addEventListener("canplay", onReady, { once: true });
+        return () => video.removeEventListener("canplay", onReady);
       }
     } else {
       video.pause();

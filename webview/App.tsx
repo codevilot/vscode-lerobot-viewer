@@ -22,7 +22,6 @@ const STACK_THRESHOLD_PX = 720;
 export function App({ data, signalsLoading }: { data: EpisodePreviewData; signalsLoading: boolean }) {
   const bridge = useMemo(() => getBridge(), []);
   const [focusedCamera, setFocusedCamera] = useState<string | undefined>();
-  const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
   const [asideWidth, setAsideWidth] = useState<number>(() => {
     const w = readUiState().asideWidth;
     return typeof w === "number" && w >= ASIDE_MIN && w <= ASIDE_MAX ? w : ASIDE_DEFAULT;
@@ -83,30 +82,15 @@ export function App({ data, signalsLoading }: { data: EpisodePreviewData; signal
   const fps = data.info.fps || 30;
   const totalFrames = data.episode.length ?? 0;
 
-  // For v3.0 datasets, compute the shard frame offset from the first camera's
-  // shardFrameRange. All cameras of a single episode should share the same range.
-  const shardFrameOffset = useMemo(() => {
-    if (data.cameras.length === 0) return undefined;
-    const firstRange = data.cameras[0].shardFrameRange;
-    if (!firstRange) return undefined;
-    // Validate all cameras have consistent ranges (they should within one episode)
-    const allConsistent = data.cameras.every(
-      (cam) => !cam.shardFrameRange || cam.shardFrameRange[0] === firstRange[0],
-    );
-    if (!allConsistent) {
-      console.warn("v3.0: cameras have mismatched shard frame ranges; using first camera's offset");
-    }
-    return firstRange[0];
-  }, [data.cameras]);
-
-  const playback = usePlayback(videoRefs, fps, totalFrames, shardFrameOffset);
+  const episodeKey = JSON.stringify([data.dataset.id, data.episode.episodeIndex]);
+  const playback = usePlayback(data.cameras, episodeKey, fps, totalFrames);
   usePlaybackShortcuts(playback, fps, totalFrames);
 
   // Autoplay when switching episodes.
   useEffect(() => {
     playback.setIsPlaying(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.dataset.id, data.episode.episodeIndex]);
+  }, [episodeKey]);
 
   useEffect(() => {
     bridge.postMessage({ type: "frame-changed", frame: playback.frame });
@@ -164,10 +148,7 @@ export function App({ data, signalsLoading }: { data: EpisodePreviewData; signal
                   setFocusedCamera(focusedCamera === cam.key ? undefined : cam.key)
                 }
                 onHide={() => hideCamera(cam.key)}
-                registerVideo={(el) => {
-                  if (el) videoRefs.current.set(cam.key, el);
-                  else videoRefs.current.delete(cam.key);
-                }}
+                registerVideo={playback.registerVideo}
               />
             ))}
           </section>

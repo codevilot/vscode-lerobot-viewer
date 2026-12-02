@@ -2,6 +2,7 @@
 // Owns one panel per (dataset, episode) pair; opening the same pair again
 // just reveals the existing panel.
 
+import { setMaxListeners } from "node:events";
 import * as vscode from "vscode";
 import { resolveVideoUri } from "../dataset/datasetLoader";
 import type { DatasetService } from "../dataset/datasetService";
@@ -11,7 +12,7 @@ import { launchRerun } from "../rerun/rerunLauncher";
 import type { DatasetMetadataView, LeRobotEpisode } from "../types";
 import { BaseWebviewPanel } from "./baseWebviewPanel";
 import type { FromWebviewMessage } from "./protocol";
-import { serveVideo, stopServeVideo } from "./videoServer";
+import { serveVideo } from "./videoServer";
 
 export class EpisodePreviewPanelManager implements vscode.Disposable {
   private panel: EpisodePreviewPanel | undefined;
@@ -107,9 +108,8 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
   private datasetId: string;
   private descriptor: { id: string; name: string; root?: string };
   private _lastMetadata: DatasetMetadataView | undefined;
-  private _refreshSeq = 0;
-  /** Video file paths currently served via HTTP servers — stopped on switch. */
-  private _servedVideoPaths: string[] = [];
+  private refresh: AbortController | undefined;
+  private activeVideos: AbortController | undefined;
 
 
   /** Update the dataset descriptor without changing the episode (for metadata view). */
@@ -133,7 +133,7 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
   showMetadata(metadata: DatasetMetadataView): void {
     this._metadataMode = true;
     this._lastMetadata = metadata;
-    this._refreshSeq++;
+    this.releasePreview();
     this.panel.title = `${metadata.descriptor.name}`;
     this.post({ type: "init-metadata", data: metadata });
   }
@@ -166,24 +166,49 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
   }
 
   private async refreshPreview(): Promise<void> {
-    const seq = ++this._refreshSeq;
+    // Keep the displayed videos available until the next preview is ready.
+    if (this.refresh !== this.activeVideos) this.refresh?.abort();
+    const controller = new AbortController();
+    this.refresh = controller;
+    const { signal } = controller;
+    // A refresh can own one video server per camera.
+    setMaxListeners(0, signal);
+    const episode = this.episode;
+
     try {
       const snapshot = await this.service.getSnapshot(this.datasetId);
-      if (seq !== this._refreshSeq || this._metadataMode) return;
-      const meta = await this.buildMeta(snapshot);
-      if (seq !== this._refreshSeq || this._metadataMode) return;
+      signal.throwIfAborted();
+      const meta = await this.buildMeta(snapshot, episode, signal);
+      signal.throwIfAborted();
+      this.activeVideos?.abort();
+      this.activeVideos = controller;
       this.post({ type: "init-meta", data: meta });
-      const signals = await this.buildSignals(snapshot);
-      if (seq !== this._refreshSeq || this._metadataMode) return;
-      this.post({ type: "init-signals", data: signals });
+      const signals = await this.buildSignals(snapshot, episode);
+      if (!signal.aborted && this.activeVideos === controller) {
+        this.post({ type: "init-signals", data: signals });
+      }
     } catch (err) {
-      logError("refreshPreview", err);
+      if (!signal.aborted && (this.refresh === controller || this.activeVideos === controller)) {
+        logError("refreshPreview", err);
+        if (this.activeVideos === controller) {
+          this.post({ type: "init-signals", data: { signalsWarning: "Could not load episode signals." } });
+        }
+      }
+    } finally {
+      if (this.activeVideos !== controller) controller.abort();
+      if (this.refresh === controller) this.refresh = undefined;
     }
   }
 
+  private releasePreview(): void {
+    this.refresh?.abort();
+    this.activeVideos?.abort();
+    this.refresh = undefined;
+    this.activeVideos = undefined;
+  }
+
   override dispose(): void {
-    for (const p of this._servedVideoPaths) stopServeVideo(p);
-    this._servedVideoPaths = [];
+    this.releasePreview();
     super.dispose();
   }
 
@@ -218,28 +243,30 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
     }
   }
 
-  private async buildMeta(snapshot: Awaited<ReturnType<DatasetService["getSnapshot"]>>) {
-    // Stop video servers from the previous episode to free ports.
-    for (const p of this._servedVideoPaths) stopServeVideo(p);
-    this._servedVideoPaths = [];
-
+  private async buildMeta(
+    snapshot: Awaited<ReturnType<DatasetService["getSnapshot"]>>,
+    episode: LeRobotEpisode,
+    signal: AbortSignal,
+  ) {
     // Download/resolve video URIs in parallel so a multi-camera SSH
     // dataset doesn't pay for sequential downloads.
     const cameras = await Promise.all(
       snapshot.cameraKeys.map(async (key) => {
-        const resolved = await resolveVideoUri(snapshot, this.episode, key);
+        const resolved = await resolveVideoUri(snapshot, episode, key);
+        signal.throwIfAborted();
         if (!resolved) return { key };
         // Large videos → stream via our own HTTP server (supports Range).
         // Small videos → VS Code webview local server (simpler, no Range needed).
         let sz = 0;
         try { sz = (await import("node:fs/promises").then((m) => m.stat(resolved.uri.fsPath))).size; } catch { /* ok */ }
+        signal.throwIfAborted();
         const useStreaming = sz > 50 * 1024 * 1024;
         let videoUri: string;
         if (useStreaming) {
           try {
-            videoUri = await serveVideo(resolved.uri.fsPath);
-            this._servedVideoPaths.push(resolved.uri.fsPath);
+            videoUri = await serveVideo(resolved.uri.fsPath, signal);
           } catch {
+            signal.throwIfAborted();
             videoUri = this.panel.webview.asWebviewUri(resolved.uri).toString();
           }
         } else {
@@ -255,13 +282,13 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
     );
     const rerunEnabled =
       vscode.workspace.getConfiguration("lerobotViewer").get<boolean>("enableRerun") ?? false;
-    const episodeSplit = pickSplitForEpisode(snapshot.splits, this.episode.episodeIndex);
+    const episodeSplit = pickSplitForEpisode(snapshot.splits, episode.episodeIndex);
 
     return {
       dataset: snapshot.descriptor,
       version: snapshot.version,
       info: snapshot.info,
-      episode: this.episode,
+      episode,
       cameras,
       stateNames: collectFeatureNames(snapshot.info.features, snapshot.stateKeys),
       actionNames: collectFeatureNames(snapshot.info.features, snapshot.actionKeys),
@@ -281,10 +308,13 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
     };
   }
 
-  private async buildSignals(snapshot: Awaited<ReturnType<DatasetService["getSnapshot"]>>) {
-    const signals = await readEpisodeSignals(snapshot, this.episode);
+  private async buildSignals(
+    snapshot: Awaited<ReturnType<DatasetService["getSnapshot"]>>,
+    episode: LeRobotEpisode,
+  ) {
+    const signals = await readEpisodeSignals(snapshot, episode);
     log(
-      `Preview signals for ${snapshot.descriptor.name} ep ${this.episode.episodeIndex}: ` +
+      `Preview signals for ${snapshot.descriptor.name} ep ${episode.episodeIndex}: ` +
         `state=${signals.state?.length ?? 0}f, action=${signals.action?.length ?? 0}f`,
     );
     return {

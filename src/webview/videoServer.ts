@@ -6,56 +6,70 @@ import * as http from "node:http";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-const servers = new Map<string, http.Server>();
+interface VideoServer {
+  server: http.Server;
+  url: Promise<string>;
+  users: number;
+}
 
-export function serveVideo(filePath: string): Promise<string> {
+const servers = new Map<string, VideoServer>();
+
+export function serveVideo(filePath: string, signal: AbortSignal): Promise<string> {
+  signal.throwIfAborted();
   const key = path.resolve(filePath);
-  const existing = servers.get(key);
-  if (existing) {
-    const addr = existing.address() as { port: number } | null;
-    if (addr) return Promise.resolve(`http://127.0.0.1:${addr.port}/video`);
-  }
+  const entry = servers.get(key) ?? startServer(key);
+  entry.users++;
 
+  const release = () => {
+    if (--entry.users === 0) stopServer(key, entry);
+  };
+  signal.addEventListener("abort", release, { once: true });
+
+  return entry.url.then((url) => {
+    signal.throwIfAborted();
+    return url;
+  }, (error) => {
+    if (!signal.aborted) {
+      signal.removeEventListener("abort", release);
+      release();
+    }
+    throw error;
+  });
+}
+
+function startServer(key: string): VideoServer {
   const server = http.createServer((req, res) => {
     if (!req.url || !req.url.startsWith("/video")) {
       res.writeHead(404);
       res.end();
       return;
     }
-    serveWithRange(req, res, filePath);
+    serveWithRange(req, res, key);
   });
 
-  let timer: NodeJS.Timeout;
-  return new Promise<string>((resolve, reject) => {
+  const url = new Promise<string>((resolve, reject) => {
+    server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
-      const addr = server.address() as { port: number } | null;
-      if (!addr) {
+      const addr = server.address();
+      if (addr && typeof addr !== "string") {
+        resolve(`http://127.0.0.1:${addr.port}/video`);
+      } else {
         reject(new Error("Failed to start video server"));
-        return;
       }
-
-      timer = setTimeout(() => stopServer(key), 10 * 60 * 1000);
-      server.on("request", () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => stopServer(key), 10 * 60 * 1000);
-      });
-
-      servers.set(key, server);
-      resolve(`http://127.0.0.1:${addr.port}/video`);
     });
-    server.on("error", reject);
   });
+  const entry = { server, url, users: 0 };
+  servers.set(key, entry);
+  return entry;
 }
 
-export function stopServeVideo(filePath: string): void {
-  stopServer(path.resolve(filePath));
-}
-
-function stopServer(key: string): void {
-  const server = servers.get(key);
-  if (!server) return;
-  server.close();
-  servers.delete(key);
+function stopServer(key: string, entry: VideoServer): void {
+  if (servers.get(key) === entry) servers.delete(key);
+  // The listen callback can still be pending when the last view closes.
+  void entry.url.then(() => {
+    entry.server.close();
+    entry.server.closeAllConnections();
+  }, () => {});
 }
 
 function serveWithRange(
@@ -90,7 +104,7 @@ function serveWithRange(
         "Content-Length": end - start + 1,
         "Content-Type": "video/mp4",
       });
-      fs.createReadStream(filePath, { start, end }).pipe(res);
+      streamVideo(filePath, res, { start, end });
       return;
     }
   }
@@ -100,14 +114,16 @@ function serveWithRange(
     "Content-Type": "video/mp4",
     "Accept-Ranges": "bytes",
   });
-  const stream = fs.createReadStream(filePath);
-  stream.pipe(res);
-  stream.on("error", () => {
-    try {
-      res.end();
-    } catch {
-      // closed
-    }
-  });
-  res.on("error", () => stream.destroy());
+  streamVideo(filePath, res);
+}
+
+function streamVideo(
+  filePath: string,
+  response: http.ServerResponse,
+  range?: { start: number; end: number },
+): void {
+  const stream = fs.createReadStream(filePath, range);
+  stream.on("error", () => response.destroy());
+  response.on("close", () => stream.destroy());
+  stream.pipe(response);
 }

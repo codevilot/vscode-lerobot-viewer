@@ -4,6 +4,22 @@ Browse, scrub and inspect Hugging Face [LeRobot](https://github.com/huggingface/
 
 ![LeRobot Viewer](https://raw.githubusercontent.com/codevilot/vscode-lerobot-viewer/main/media/icon.png)
 
+## Try the browser viewer
+
+[Open LeRobot Viewer in your browser](https://codevilot.github.io/vscode-lerobot-viewer/).
+You can test it without installing VS Code or the extension.
+
+1. Click **Select Dataset Folder**.
+2. Choose a LeRobot folder containing `meta/info.json`, or a parent folder
+   containing several datasets. Select additional folders to keep them in the explorer.
+   In supported browsers the viewer uses read-only folder access and searches up to eight levels.
+   Other browsers may label their folder picker “Upload”; the selected files still stay on your device.
+3. Expand a dataset and choose **Metadata** or an episode.
+
+The browser viewer supports read-only previews of v2.0, v2.1, and v3.0 datasets.
+Videos and Parquet files are read on your device. The landing page shows example
+previews from public Unitree G1 Dex3 and SO-101 datasets.
+
 ## Features
 
 - **Multi-source dataset browser** — local folders, Hugging Face repos, and remote SSH hosts in one tree

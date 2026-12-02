@@ -103,6 +103,8 @@ export interface DatasetDescriptor {
   root?: string;
   /** Hugging Face repo id (e.g. "lerobot/aloha_sim_insertion_human"). */
   repoId?: string;
+  /** Resolved Hub commit used for consistent metadata and lazy media. */
+  hubCommit?: string;
   /** SSH connection details for remote datasets. */
   ssh?: SshTarget;
   source: DatasetSource;

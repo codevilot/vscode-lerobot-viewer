@@ -24,15 +24,19 @@ export async function ensureHuggingFaceDataset(
   if (!isValidRepoId(repoId)) throw new Error("Expected a Hugging Face repository in namespace/name format.");
   const revision = options.revision ?? "main";
   const cacheRoot = options.cacheDir || path.join(os.homedir(), ".cache", "lerobot-viewer");
-  const repoCache = repoId.replace(/[^a-zA-Z0-9._-]/g, "_");
-  // Encode slashes in branch names while preserving existing main cache paths.
-  const cacheRevision = encodeURIComponent(revision);
-  if (!cacheRevision || cacheRevision === "." || cacheRevision === "..") throw new Error("Invalid dataset revision.");
+  if (!revision || revision === "." || revision === "..") throw new Error("Invalid dataset revision.");
+  const repo = encodeRepo(repoId);
+  const url = new URL(`/api/datasets/${repo}/revision/${encodeURIComponent(revision)}?expand=sha`, HUB);
+  const response = await fetchChecked(url);
+  const { sha } = await response.json() as { sha?: string };
+  if (typeof sha !== "string" || !/^[a-f0-9]{40}$/i.test(sha)) throw new Error("Hugging Face did not return a valid dataset commit.");
+
   const descriptor: DatasetDescriptor = {
     id: `hf:${repoId}@${revision}`,
     name: repoId,
-    root: path.join(cacheRoot, "huggingface", repoCache, cacheRevision),
+    root: path.join(cacheRoot, "huggingface", "revisions", ...repoId.split("/"), sha),
     repoId,
+    hubCommit: sha,
     source: "huggingface",
   };
   await ensureHuggingFaceMetadata(descriptor);
@@ -94,8 +98,12 @@ function hubCoordinates(descriptor: DatasetDescriptor) {
   const repoId = descriptor.repoId;
   if (!repoId || !isValidRepoId(repoId)) throw new Error("Invalid Hugging Face dataset repository.");
   const prefix = `hf:${repoId}@`;
-  const revision = descriptor.id.startsWith(prefix) ? descriptor.id.slice(prefix.length) : "main";
-  return { repo: repoId.split("/").map(encodeURIComponent).join("/"), revision: encodeURIComponent(revision) };
+  const savedRef = descriptor.id.startsWith(prefix) ? descriptor.id.slice(prefix.length) : "main";
+  return { repo: encodeRepo(repoId), revision: encodeURIComponent(descriptor.hubCommit ?? savedRef) };
+}
+
+function encodeRepo(repoId: string): string {
+  return repoId.split("/").map(encodeURIComponent).join("/");
 }
 
 async function fetchChecked(url: URL): Promise<Response> {

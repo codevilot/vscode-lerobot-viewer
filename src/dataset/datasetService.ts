@@ -56,6 +56,7 @@ export class DatasetService implements vscode.Disposable {
 
   private descriptors: DatasetDescriptor[] = [];
   private readonly snapshotCache = new Map<string, Promise<DatasetSnapshot>>();
+  private readonly hubRegistrations = new Map<string, symbol>();
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.descriptors = this.readPersisted();
@@ -274,16 +275,21 @@ export class DatasetService implements vscode.Disposable {
   }
 
   async addHuggingFaceRepo(repoId: string): Promise<DatasetDescriptor | undefined> {
+    const request = Symbol(repoId);
+    this.hubRegistrations.set(repoId, request);
     try {
       const cacheDir = vscode.workspace.getConfiguration("lerobotViewer").get<string>("huggingfaceCacheDir");
       const descriptor = await ensureHuggingFaceDataset(repoId, { cacheDir: cacheDir?.trim() });
-      return this.upsert(descriptor);
+      if (this.hubRegistrations.get(repoId) === request) return this.upsert(descriptor);
     } catch (err) {
+      if (this.hubRegistrations.get(repoId) !== request) return undefined;
       logError(`adding HF dataset ${repoId}`, err);
       vscode.window.showErrorMessage(
         `Could not add Hugging Face dataset ${repoId}: ${(err as Error).message}`,
       );
       return undefined;
+    } finally {
+      if (this.hubRegistrations.get(repoId) === request) this.hubRegistrations.delete(repoId);
     }
   }
 

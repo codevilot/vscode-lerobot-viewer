@@ -102,3 +102,23 @@
 .browser-dataset-group[open] > .browser-dataset::before { content: "▾"; }
 .browser-dataset-name { flex: 1; min-width: 0; }
 .browser-error { white-space: pre-line; }
+
+.browser-welcome ol { list-style: decimal; padding-left: 1.25rem; }
+.browser-welcome li + li { margin-top: .25rem; }
+.browser-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 1rem;
+  max-width: 90rem;
+  margin-top: .8rem;
+}
+.browser-examples figure {
+  overflow: hidden;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: .35rem;
+  background: var(--vscode-sideBar-background);
+}
+.browser-examples img { display: block; width: 100%; height: auto; }
+.browser-examples figcaption { display: grid; gap: .12rem; padding: .55rem .75rem; }
+.browser-examples figcaption a { color: var(--vscode-focusBorder); }
+.browser-examples figcaption a:hover { text-decoration: underline; }

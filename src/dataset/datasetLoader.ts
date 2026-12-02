@@ -20,6 +20,7 @@ import type { DatasetAdapter, VideoLocation } from "./adapters";
 import { buildDataPath, buildVideoPath, classifyFeatures, exists } from "./adapters/util";
 import { ensureHuggingFaceMetadata } from "./huggingface";
 import { ensureRemoteDatasetFile, isRemoteDataset } from "./remoteFile";
+import { recoverFileTransactions } from "./fileTransaction";
 
 export async function isLeRobotDataset(root: string): Promise<boolean> {
   return exists(path.join(root, "meta", "info.json"));
@@ -32,6 +33,7 @@ export async function loadDataset(descriptor: DatasetDescriptor): Promise<Datase
     );
   }
   if (descriptor.source === "huggingface") await ensureHuggingFaceMetadata(descriptor);
+  if (!isRemoteDataset(descriptor)) await recoverFileTransactions(descriptor.root);
   const detection = await detectDatasetVersion(descriptor.root);
   log(`Dataset version for ${descriptor.name}: ${detection.version} (${detection.reason})`);
 

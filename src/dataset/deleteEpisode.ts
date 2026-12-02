@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import type { DatasetSnapshot, LeRobotEpisode } from "../types";
 import { buildDataPath, buildVideoPath, readJson, readJsonlIfExists, serializeJsonl } from "./adapters/util";
-import { withFileTransaction } from "./fileTransaction";
+import { recoverFileTransactions, withFileTransaction } from "./fileTransaction";
 
 export interface DeleteEpisodesResult {
   deleted: number[];
@@ -20,6 +20,7 @@ export async function deleteV2Episodes(
   const prior = pendingDeletions.get(key);
   const pending = (async () => {
     await prior?.catch(() => {});
+    await recoverFileTransactions(root);
     return deleteEpisodes(root, snapshot, episodeIndices);
   })();
   pendingDeletions.set(key, pending);
@@ -78,7 +79,7 @@ async function deleteEpisodes(
     .filter((episode) => deleteSet.has(episode.episodeIndex))
     .flatMap((episode) => episodeFiles(root, snapshot, episode)));
 
-  return withFileTransaction(async (transaction) => {
+  return withFileTransaction(root, async (transaction) => {
     const deletedFiles: string[] = [];
     const missingFiles: string[] = [];
     for (const file of files) {

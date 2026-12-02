@@ -7,7 +7,9 @@ import type { DatasetSnapshot, EpisodePreviewData } from "../../src/types";
 import { buildEpisodeMeta, buildMetadataView, buildPreviewSignals } from "../../src/webview/previewData";
 import { App } from "../App";
 import { MetadataView } from "../MetadataView";
-import { findDatasetFolders, getLocalFile, mountDataset } from "./datasetPlatform";
+import { BrowserWelcome } from "./BrowserWelcome";
+import { getLocalFile, mountDataset } from "./datasetPlatform";
+import { findDatasetDirectories, findDatasetFolders, getDirectoryPicker, type DatasetFolder } from "./datasetFolders";
 
 type Dataset = { snapshot: DatasetSnapshot; mount: ReturnType<typeof mountDataset> };
 
@@ -33,25 +35,37 @@ export function BrowserViewer() {
     };
   }, []);
 
-  async function selectFolder(event: ChangeEvent<HTMLInputElement>) {
+  function selectFolder(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!files.length) return;
+    if (files.length) void loadFolders(async () => findDatasetFolders(files));
+  }
 
-    const current = ++request.current;
-    const folders = findDatasetFolders(files);
-    if (!folders.size) {
-      setError("Select a folder containing at least one LeRobot dataset (meta/info.json).");
+  function chooseFolder() {
+    const picker = getDirectoryPicker();
+    if (!picker) {
+      input.current?.click();
       return;
     }
+    void loadFolders(async () => findDatasetDirectories(await picker({ mode: "read" })));
+  }
 
+  async function loadFolders(discover: () => Promise<DatasetFolder[]>) {
+    const current = ++request.current;
     setOpening((count) => count + 1);
     setError("");
     try {
+      const folders = await discover();
+      if (!folders.length) {
+        if (request.current === current) {
+          setError("Select a folder containing at least one LeRobot dataset (meta/info.json).");
+        }
+        return;
+      }
       const loaded: Dataset[] = [];
       const failures: string[] = [];
-      for (const [folder, folderFiles] of folders) {
-        const mount = mountDataset(folder, folderFiles);
+      for (const folder of folders) {
+        const mount = mountDataset(folder);
         try {
           const snapshot = await loadDatasetSnapshot({
             id: `browser:${mount.root}`, name: mount.name, root: mount.root, source: "manual",
@@ -60,7 +74,7 @@ export function BrowserViewer() {
           loaded.push({ snapshot, mount });
         } catch (error) {
           mount.dispose();
-          failures.push(`${folder}: ${(error as Error).message}`);
+          failures.push(`${folder.path}: ${(error as Error).message}`);
         }
       }
 
@@ -72,6 +86,10 @@ export function BrowserViewer() {
           setSelection({ root: first.mount.root, episodeIndex: first.snapshot.episodes[0]?.episodeIndex });
         }
         if (failures.length) setError(failures.join("\n"));
+      }
+    } catch (error) {
+      if (request.current === current && (error as Error).name !== "AbortError") {
+        setError((error as Error).message);
       }
     } finally {
       setOpening((count) => count - 1);
@@ -90,16 +108,16 @@ export function BrowserViewer() {
     const ctx = { root: mount.root, info: snapshot.info };
     void (async () => {
       try {
-        const locations = await Promise.all(snapshot.cameraKeys.map(async (key) => ({
-          key, location: await adapter.resolveVideo(ctx, episode, key),
-        })));
-        if (cancelled) return;
-        const cameras = locations.map(({ key, location }) => {
-          if (!location) return { key };
-          const videoUri = URL.createObjectURL(getLocalFile(location.path));
+        const cameras = await Promise.all(snapshot.cameraKeys.map(async (key) => {
+          const location = await adapter.resolveVideo(ctx, episode, key);
+          if (!location || cancelled) return { key };
+          const file = await getLocalFile(location.path);
+          if (cancelled) return { key };
+          const videoUri = URL.createObjectURL(file);
           urls.push(videoUri);
           return { key, videoUri, shardFrameRange: location.shardFrameRange, note: location.note };
-        });
+        }));
+        if (cancelled) return;
         const meta = buildEpisodeMeta(snapshot, episode, cameras);
         setPreview({ episode: meta, loading: true });
         const signals = await decodeEpisodeSignals(snapshot, episode);
@@ -131,7 +149,7 @@ export function BrowserViewer() {
         <header className="browser-sidebar-header">
           <h1>LeRobot Viewer</h1>
           <input ref={input} type="file" multiple hidden onChange={selectFolder} aria-label="Dataset folder" />
-          <button className="browser-select-folder" onClick={() => input.current?.click()}>
+          <button className="browser-select-folder" onClick={chooseFolder}>
             Select Dataset Folder
           </button>
         </header>
@@ -182,11 +200,7 @@ export function BrowserViewer() {
           ) : dataset ? (
             !error && <p className="browser-status" role="status">Loading episode…</p>
           ) : (
-            <div className="browser-welcome">
-              <h2>Select a LeRobot dataset</h2>
-              <p>Select a dataset folder or a parent folder containing several datasets.</p>
-              <p>Videos and signals are read locally in your browser.</p>
-            </div>
+            <BrowserWelcome />
           )}
         </div>
       </section>

@@ -1,6 +1,9 @@
-type Entry = { file?: File; children?: Set<string> };
+import { isMissingHandle, type DatasetFolder, type DirectoryHandle } from "./datasetFolders";
 
-const entries = new Map<string, Entry>();
+type Entry = { file?: () => Promise<File>; children?: () => Promise<string[]> };
+type Lookup = (relative: string) => Promise<Entry>;
+
+const datasets = new Map<string, Lookup>();
 let nextDataset = 0;
 
 export const path = {
@@ -21,88 +24,104 @@ export const path = {
   },
 };
 
-export function findDatasetFolders(files: File[]): Map<string, File[]> {
-  const folders = new Map<string, File[]>();
-  const infoSuffix = "/meta/info.json";
-  for (const file of files) {
-    const relative = file.webkitRelativePath;
-    if (relative.endsWith(infoSuffix)) {
-      folders.set(relative.slice(0, -infoSuffix.length), []);
-    }
-  }
-  for (const file of files) {
-    let slash = file.webkitRelativePath.lastIndexOf("/");
-    while (slash > 0) {
-      const parent = file.webkitRelativePath.slice(0, slash);
-      const folderFiles = folders.get(parent);
-      if (folderFiles) {
-        folderFiles.push(file);
-        break;
-      }
-      slash = parent.lastIndexOf("/");
-    }
-  }
-  return folders;
-}
-
-export function mountDataset(folder: string, files: File[]) {
+export function mountDataset(folder: DatasetFolder) {
   const root = `/dataset-${++nextDataset}`;
-  const name = path.basename(folder);
-  const directory: Entry = { children: new Set() };
-  entries.set(root, directory);
-  const mounted = [root];
-
-  for (const file of files) {
-    const segments = file.webkitRelativePath.slice(folder.length + 1).split("/");
-    let current = root;
-    let currentEntry = directory;
-    segments.forEach((segment, index) => {
-      currentEntry.children?.add(segment);
-      current = path.join(current, segment);
-      let entry = entries.get(current);
-      if (!entry) {
-        entry = index === segments.length - 1 ? { file } : { children: new Set() };
-        entries.set(current, entry);
-        mounted.push(current);
-      }
-      currentEntry = entry;
-    });
-  }
-
+  datasets.set(root, "directory" in folder ? directoryLookup(folder.directory) : fileListLookup(folder.path, folder.files));
   return {
     root,
-    name,
-    folder,
-    dispose() {
-      for (const key of mounted) entries.delete(key);
-    },
+    name: path.basename(folder.path),
+    folder: folder.path,
+    dispose() { datasets.delete(root); },
   };
 }
 
-function lookup(file: string): Entry {
-  const entry = entries.get(file);
-  if (!entry) throw Object.assign(new Error(`File not found: ${file}`), { code: "ENOENT" });
-  return entry;
+function fileListLookup(folder: string, files: File[]): Lookup {
+  const directories = new Map<string, Set<string>>([["", new Set()]]);
+  const entries = new Map<string, File>();
+  for (const file of files) {
+    const relative = file.webkitRelativePath.slice(folder.length + 1);
+    const segments = relative.split("/");
+    let parent = "";
+    for (const segment of segments) {
+      let children = directories.get(parent);
+      if (!children) directories.set(parent, children = new Set());
+      children.add(segment);
+      parent = parent ? `${parent}/${segment}` : segment;
+    }
+    entries.set(relative, file);
+  }
+
+  return async (relative) => {
+    const file = entries.get(relative);
+    if (file) return { file: async () => file };
+    const children = directories.get(relative);
+    if (children) return { children: async () => [...children] };
+    throw missing(relative);
+  };
 }
 
-export function getLocalFile(file: string): File {
-  const entry = lookup(file);
+function directoryLookup(root: DirectoryHandle): Lookup {
+  return async (relative) => {
+    const segments = relative ? relative.split("/") : [];
+    const name = segments.pop();
+    let directory: FileSystemDirectoryHandle = root;
+    try {
+      for (const segment of segments) directory = await directory.getDirectoryHandle(segment);
+      if (name) {
+        try {
+          directory = await directory.getDirectoryHandle(name);
+        } catch (error) {
+          if (!isMissingHandle(error)) throw error;
+          const file = await directory.getFileHandle(name);
+          return { file: () => file.getFile() };
+        }
+      }
+      const handle = directory as DirectoryHandle;
+      return {
+        children: async () => {
+          const names: string[] = [];
+          for await (const entry of handle.values()) names.push(entry.name);
+          return names;
+        },
+      };
+    } catch (error) {
+      if (isMissingHandle(error)) throw missing(relative);
+      throw error;
+    }
+  };
+}
+
+function missing(file: string): Error {
+  return Object.assign(new Error(`File not found: ${file}`), { code: "ENOENT" });
+}
+
+function lookup(file: string): Promise<Entry> {
+  const [, dataset, ...segments] = file.split("/");
+  const mounted = datasets.get(`/${dataset}`);
+  if (!mounted) throw missing(file);
+  return mounted(segments.join("/"));
+}
+
+export async function getLocalFile(file: string): Promise<File> {
+  const entry = await lookup(file);
   if (!entry.file) throw new Error(`Expected a file: ${file}`);
-  return entry.file;
+  return entry.file();
 }
 
 export const fs = {
   async access(file: string) {
-    lookup(file);
+    await lookup(file);
   },
   async readFile(file: string, _encoding: "utf8") {
-    return getLocalFile(file).text();
+    return (await getLocalFile(file)).text();
   },
   async readdir(dir: string) {
-    return [...(lookup(dir).children ?? [])];
+    const entry = await lookup(dir);
+    if (!entry.children) throw new Error(`Expected a directory: ${dir}`);
+    return entry.children();
   },
   async stat(file: string) {
-    const entry = lookup(file);
+    const entry = await lookup(file);
     return { isDirectory: () => !!entry.children };
   },
   async writeFile(_file: string, _content: string, _encoding: "utf8") {
@@ -111,7 +130,7 @@ export const fs = {
 };
 
 export async function openParquet(file: string) {
-  const blob = getLocalFile(file);
+  const blob = await getLocalFile(file);
   return {
     byteLength: blob.size,
     slice(start: number, end?: number) {

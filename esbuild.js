@@ -87,7 +87,7 @@ async function main() {
     await Promise.all([
       esbuild.build({ ...webviewBuild, entryPoints: ["webview/browser/main.tsx"], outfile: `${output}/viewer.js` }),
       runTailwind(`${output}/viewer.css`),
-      ...["index.html", "browser.css"].map((file) => fs.copyFile(`webview/browser/${file}`, `${output}/${file}`)),
+      ...["index.html", "browser.css", "preview-dex3.webp", "preview-so101.webp"].map((file) => fs.copyFile(`webview/browser/${file}`, `${output}/${file}`)),
     ]);
     return;
   }

@@ -87,3 +87,11 @@ npm run build          # production bundle
 ## License
 
 Apache-2.0
+
+To prepare a Marketplace release, use Node.js 22 or newer. Set the new version
+with `npm version X.Y.Z --no-git-tag-version` and run
+`npm run package:release -- vX.Y.Z`. This checks the tag against the manifest
+and lockfile, checks the Marketplace for an existing version, and verifies the
+manifest inside the resulting VSIX. Pass a new output path after the tag if
+you already have a VSIX with the default filename. Use `npm run package` for
+local builds.

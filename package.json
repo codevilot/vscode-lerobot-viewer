@@ -389,7 +389,8 @@
     "watch": "node esbuild.js --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
-    "package": "npx @vscode/vsce package"
+    "package": "vsce package",
+    "package:release": "node scripts/package-release.cjs"
   },
   "dependencies": {
     "@types/ssh2-sftp-client": "^9.0.6",
@@ -404,12 +405,14 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "4.1.1",
     "autoprefixer": "^10.4.19",
     "esbuild": "^0.21.5",
     "esbuild-plugin-postcss2": "^0.1.2",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
     "tsx": "^4.16.0",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "yauzl": "3.4.0"
   }
 }

@@ -6,7 +6,7 @@ import { MetadataView } from "./MetadataView";
 import { getBridge } from "./lib/vscode";
 
 type ViewState =
-  | { kind: "episode"; data: EpisodePreviewData }
+  | { kind: "episode"; data: EpisodePreviewData; signalsLoading: boolean }
   | { kind: "metadata"; data: DatasetMetadataView };
 
 function showFatal(message: string): void {
@@ -54,21 +54,15 @@ function Root() {
   useEffect(() => {
     const off = bridge.onMessage((msg) => {
       if (msg.type === "init") {
-        setView({ kind: "episode", data: msg.data });
+        setView({ kind: "episode", data: msg.data, signalsLoading: false });
       } else if (msg.type === "init-meta") {
-        // Stage 1 of two-stage init: paint the page with everything we
-        // know so far. Signal series are filled in by init-signals.
-        setView((prev) => {
-          const merged: EpisodePreviewData = {
-            ...(prev?.kind === "episode" ? prev.data : EMPTY_PREVIEW),
-            ...msg.data,
-          };
-          return { kind: "episode", data: merged };
-        });
+        // Signal series belong to a single episode. Start a fresh view
+        // while the current episode's parquet data is being decoded.
+        setView({ kind: "episode", data: msg.data, signalsLoading: true });
       } else if (msg.type === "init-signals") {
         setView((prev) =>
           prev?.kind === "episode"
-            ? { kind: "episode", data: { ...prev.data, ...msg.data } }
+            ? { kind: "episode", data: { ...prev.data, ...msg.data }, signalsLoading: false }
             : prev,
         );
       } else if (msg.type === "init-metadata") {
@@ -81,26 +75,8 @@ function Root() {
 
   if (!view) return <Skeleton />;
   if (view.kind === "metadata") return <MetadataView initial={view.data} />;
-  return <App initial={view.data} />;
+  return <App data={view.data} signalsLoading={view.signalsLoading} />;
 }
-
-// Placeholder used when init-meta arrives before any other state. All
-// fields are filled in by the message itself; we only need the
-// signal-series fields to start as undefined so the SignalGrid shows
-// its loading state until init-signals arrives.
-const EMPTY_PREVIEW: EpisodePreviewData = {
-  dataset: { id: "", name: "", source: "manual" },
-  version: "unknown",
-  info: { fps: 30, totalEpisodes: 0, totalFrames: 0, features: {}, raw: {} },
-  episode: { episodeIndex: 0, tasks: [], length: 0 },
-  cameras: [],
-  rerunEnabled: false,
-  tasks: [],
-  episodeLengths: [],
-  totalEpisodes: 0,
-  stats: {},
-  splits: {},
-};
 
 try {
   const container = document.getElementById("root");

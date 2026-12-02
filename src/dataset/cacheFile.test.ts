@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { ensureCachedFile } from "./cacheFile";
 
-test("interrupted SSH downloads are removed and can be retried", async () => {
+test("interrupted cache downloads are removed and can be retried", async () => {
   const root = await mkdtemp(join(tmpdir(), "lerobot-ssh-"));
   const file = join(root, "episode.mp4");
   try {

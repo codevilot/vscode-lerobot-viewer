@@ -13,7 +13,7 @@ import type SftpClient from "ssh2-sftp-client";
 import * as vscode from "vscode";
 import { log, logError } from "../../log";
 import type { DatasetDescriptor, SshTarget } from "../../types";
-import { downloadAtomically, ensureCachedFile } from "./cacheFile";
+import { downloadAtomically, ensureCachedFile } from "../cacheFile";
 import { withSftp } from "./connection";
 
 export function sshCacheRoot(context: vscode.ExtensionContext): string {

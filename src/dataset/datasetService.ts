@@ -275,7 +275,8 @@ export class DatasetService implements vscode.Disposable {
 
   async addHuggingFaceRepo(repoId: string): Promise<DatasetDescriptor | undefined> {
     try {
-      const descriptor = await ensureHuggingFaceDataset(repoId);
+      const cacheDir = vscode.workspace.getConfiguration("lerobotViewer").get<string>("huggingfaceCacheDir");
+      const descriptor = await ensureHuggingFaceDataset(repoId, { cacheDir: cacheDir?.trim() });
       return this.upsert(descriptor);
     } catch (err) {
       logError(`adding HF dataset ${repoId}`, err);

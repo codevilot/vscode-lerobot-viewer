@@ -106,7 +106,8 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
 
   private datasetId: string;
   private descriptor: { id: string; name: string; root?: string };
-  private _initialized = false;
+  private _lastMetadata: DatasetMetadataView | undefined;
+  private _refreshSeq = 0;
   /** Video file paths currently served via HTTP servers — stopped on switch. */
   private _servedVideoPaths: string[] = [];
 
@@ -131,6 +132,8 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
 
   showMetadata(metadata: DatasetMetadataView): void {
     this._metadataMode = true;
+    this._lastMetadata = metadata;
+    this._refreshSeq++;
     this.panel.title = `${metadata.descriptor.name}`;
     this.post({ type: "init-metadata", data: metadata });
   }
@@ -138,6 +141,7 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
   /** Update the panel to show a different episode (same or different dataset). */
   setEpisode(descriptor: { id: string; name: string; root?: string }, episode: LeRobotEpisode): void {
     this._metadataMode = false;
+    this._lastMetadata = undefined;
     const datasetChanged = this.descriptor?.root !== descriptor.root;
     this.datasetId = descriptor.id;
     this.descriptor = descriptor;
@@ -162,11 +166,15 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
   }
 
   private async refreshPreview(): Promise<void> {
+    const seq = ++this._refreshSeq;
     try {
       const snapshot = await this.service.getSnapshot(this.datasetId);
+      if (seq !== this._refreshSeq || this._metadataMode) return;
       const meta = await this.buildMeta(snapshot);
+      if (seq !== this._refreshSeq || this._metadataMode) return;
       this.post({ type: "init-meta", data: meta });
       const signals = await this.buildSignals(snapshot);
+      if (seq !== this._refreshSeq || this._metadataMode) return;
       this.post({ type: "init-signals", data: signals });
     } catch (err) {
       logError("refreshPreview", err);
@@ -186,9 +194,12 @@ class EpisodePreviewPanel extends BaseWebviewPanel {
   protected async onMessage(message: FromWebviewMessage): Promise<void> {
     switch (message.type) {
       case "ready": {
-        if (!this._initialized) {
-          this._initialized = true;
-          if (!this._metadataMode) await this.refreshPreview();
+        if (this._metadataMode) {
+          if (this._lastMetadata) {
+            this.post({ type: "init-metadata", data: this._lastMetadata });
+          }
+        } else {
+          await this.refreshPreview();
         }
         return;
       }

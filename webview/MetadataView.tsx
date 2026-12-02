@@ -5,7 +5,8 @@
 // page. Designed to be the canonical place to answer "what does this
 // dataset contain?" without ever opening an episode.
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { ViewerIcon } from "./components/ViewerIcon";
 import type {
   DatasetMetadataView,
   FeatureSpec,
@@ -393,12 +394,10 @@ function SchemaGroup({
   data: DatasetMetadataView;
 }) {
   return (
-    <details className="lr-card group" open>
-      <summary className="cursor-pointer list-none px-4 py-2.5 text-[12px] font-semibold transition-colors hover:bg-[color-mix(in_srgb,var(--vscode-foreground)_4%,transparent)]">
-        <span className="select-none">
-          <span className="mr-2 inline-block w-3 text-[10px] text-[color-mix(in_srgb,var(--vscode-foreground)_55%,transparent)] transition-transform group-open:rotate-90">
-            ▶
-          </span>
+    <details className="lr-card" open>
+      <summary className="lr-detail-summary cursor-pointer list-none px-4 py-2.5 text-[12px] font-semibold transition-colors hover:bg-[color-mix(in_srgb,var(--vscode-foreground)_4%,transparent)]">
+        <span className="inline-flex select-none items-center gap-2">
+          <ViewerIcon icon="chevron" className="lr-detail-chevron" />
           {title}
           <span className="ml-2 text-[11px] font-normal text-[color-mix(in_srgb,var(--vscode-foreground)_55%,transparent)]">
             {items.length}
@@ -435,14 +434,11 @@ function SchemaGroup({
 }
 
 function RawJson({ data }: { data: Record<string, unknown> }) {
-  const [open, setOpen] = useState(false);
   return (
-    <details className="lr-card overflow-hidden" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary className="cursor-pointer list-none px-4 py-2.5 text-[12px] font-semibold transition-colors hover:bg-[color-mix(in_srgb,var(--vscode-foreground)_4%,transparent)]">
-        <span className="select-none">
-          <span className="mr-2 inline-block w-3 text-[10px] text-[color-mix(in_srgb,var(--vscode-foreground)_55%,transparent)]">
-            {open ? "▼" : "▶"}
-          </span>
+    <details className="lr-card overflow-hidden">
+      <summary className="lr-detail-summary cursor-pointer list-none px-4 py-2.5 text-[12px] font-semibold transition-colors hover:bg-[color-mix(in_srgb,var(--vscode-foreground)_4%,transparent)]">
+        <span className="inline-flex select-none items-center gap-2">
+          <ViewerIcon icon="chevron" className="lr-detail-chevron" />
           Show raw JSON
         </span>
       </summary>

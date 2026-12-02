@@ -186,3 +186,25 @@ kbd {
   padding: 0 4px;
   font: 10px var(--vscode-editor-font-family, ui-monospace, monospace);
 }
+
+.lr-viewer-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lr-detail-summary::-webkit-details-marker { display: none; }
+.lr-detail-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--vscode-descriptionForeground);
+  transition: transform 120ms ease;
+}
+details[open] > .lr-detail-summary .lr-detail-chevron { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+  .lr-detail-chevron { transition: none; }
+}

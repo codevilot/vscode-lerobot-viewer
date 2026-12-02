@@ -1,3 +1,5 @@
+import { ViewerIcon, type ViewerIconName } from "./ViewerIcon";
+
 interface Props {
   isPlaying: boolean;
   loop: boolean;
@@ -21,11 +23,11 @@ export function TransportBar(props: Props) {
   return (
     <div className="flex flex-wrap items-center gap-3 px-6 py-3">
       <div className="flex items-center gap-1">
-        <IconButton title="Jump back 1s (J)" onClick={() => onSeek(clamp(Math.round(frame) - fps))} symbol="⏮" />
-        <IconButton title="Previous frame (←)" onClick={() => onSeek(clamp(Math.round(frame) - 1))} symbol="◀" />
-        <IconButton title="Play / Pause (Space)" onClick={onPlayPause} symbol={isPlaying ? "⏸" : "▶"} primary />
-        <IconButton title="Next frame (→)" onClick={() => onSeek(clamp(Math.round(frame) + 1))} symbol="▶" />
-        <IconButton title="Jump forward 1s (L)" onClick={() => onSeek(clamp(Math.round(frame) + fps))} symbol="⏭" />
+        <IconButton title="Jump back 1s (J)" onClick={() => onSeek(clamp(Math.round(frame) - fps))} icon="jump-back" />
+        <IconButton title="Previous frame (←)" onClick={() => onSeek(clamp(Math.round(frame) - 1))} icon="previous" />
+        <IconButton title="Play / Pause (Space)" onClick={onPlayPause} icon={isPlaying ? "pause" : "play"} primary />
+        <IconButton title="Next frame (→)" onClick={() => onSeek(clamp(Math.round(frame) + 1))} icon="next" />
+        <IconButton title="Jump forward 1s (L)" onClick={() => onSeek(clamp(Math.round(frame) + fps))} icon="jump-forward" />
       </div>
 
       <SpeedSelector value={speed} onChange={onSpeed} />
@@ -69,12 +71,12 @@ function SpeedSelector({ value, onChange }: { value: number; onChange: (v: numbe
 }
 
 function IconButton({
-  symbol,
+  icon,
   title,
   onClick,
   primary,
 }: {
-  symbol: string;
+  icon: ViewerIconName;
   title: string;
   onClick: () => void;
   primary?: boolean;
@@ -87,7 +89,7 @@ function IconButton({
       aria-label={title}
       className={primary ? "lr-icon-btn lr-icon-btn-primary" : "lr-icon-btn"}
     >
-      <span aria-hidden>{symbol}</span>
+      <ViewerIcon icon={icon} />
     </button>
   );
 }

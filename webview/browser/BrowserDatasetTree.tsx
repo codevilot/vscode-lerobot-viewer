@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { DatasetSnapshot } from "../../src/types";
-import { BrowserExplorerIcon, type ExplorerIcon } from "./BrowserExplorerIcon";
+import { ViewerIcon, type ViewerIconName } from "../components/ViewerIcon";
 
 type Selection = { root: string; episodeIndex?: number };
 type Dataset = { snapshot: DatasetSnapshot; mount: { root: string; folder: string } };
@@ -9,7 +9,7 @@ type Row = {
   id: string;
   dataset: string;
   label: string;
-  icon: ExplorerIcon;
+  icon: ViewerIconName;
   level: number;
   parent?: string;
   secondary?: string;
@@ -125,10 +125,10 @@ export function BrowserDatasetTree({ datasets, selection, onSelect }: {
           >
             <span className="browser-tree-disclosure" aria-hidden="true">
               {row.expanded !== undefined && (
-                <svg viewBox="0 0 16 16"><path d={row.expanded ? "m5 6 3 3 3-3" : "m6 5 3 3-3 3"} /></svg>
+                <ViewerIcon icon="chevron" />
               )}
             </span>
-            <BrowserExplorerIcon icon={row.icon} />
+            <ViewerIcon icon={row.icon} className="browser-tree-icon" />
             <span className="browser-tree-label">{row.label}</span>
             {row.secondary && <span className="browser-tree-secondary">{row.secondary}</span>}
           </button>

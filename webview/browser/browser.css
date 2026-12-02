@@ -56,14 +56,15 @@
   outline-offset: -1px;
 }
 
-.browser-explorer { min-height: 0; overflow: auto; padding-block: .2rem; }
+.browser-explorer { min-height: 0; overflow: auto; padding: .2rem .35rem; }
 .browser-tree-row {
   display: flex;
   align-items: center;
   gap: .35rem;
   width: 100%;
-  min-height: 24px;
-  padding: 0 .65rem;
+  min-height: 26px;
+  padding: 0 .45rem;
+  border-radius: 4px;
   text-align: left;
   white-space: nowrap;
 }
@@ -72,23 +73,21 @@
 .browser-tree-row:hover { background: var(--vscode-list-hoverBackground); }
 .browser-tree-row[aria-selected="true"] {
   background: var(--vscode-list-activeSelectionBackground);
-  box-shadow: inset 2px 0 var(--vscode-focusBorder);
 }
-.browser-tree-disclosure { display: grid; place-items: center; flex: 0 0 12px; }
-.browser-tree-icon, .browser-tree-disclosure svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.browser-tree-disclosure {
+  display: grid;
+  place-items: center;
+  flex: 0 0 14px;
+  color: var(--vscode-descriptionForeground);
 }
-.browser-tree-disclosure svg { width: 12px; height: 12px; }
-.browser-tree-disclosure, .browser-tree-icon { color: var(--vscode-descriptionForeground); flex-shrink: 0; }
-.browser-select-folder .browser-tree-icon { color: inherit; }
-.browser-tree-row[data-kind^="folder"] .browser-tree-icon { color: #e4b97c; }
-.browser-tree-row[data-kind="episode"][aria-selected="true"] .browser-tree-icon { color: var(--vscode-focusBorder); }
+.browser-tree-disclosure .lr-viewer-icon { width: 14px; height: 14px; transition: transform 120ms ease; }
+.browser-tree-row[aria-expanded="true"] .browser-tree-disclosure .lr-viewer-icon { transform: rotate(90deg); }
+.browser-tree-icon { color: var(--vscode-descriptionForeground); }
+.browser-tree-row[data-kind^="folder"] .browser-tree-icon { color: #b6c4d7; }
+.browser-tree-row[aria-selected="true"] .browser-tree-icon { color: var(--vscode-focusBorder); }
+@media (prefers-reduced-motion: reduce) {
+  .browser-tree-disclosure .lr-viewer-icon { transition: none; }
+}
 .browser-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .browser-tree-secondary {
   margin-left: auto;

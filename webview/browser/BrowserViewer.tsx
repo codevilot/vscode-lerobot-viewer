@@ -8,7 +8,7 @@ import { buildEpisodeMeta, buildMetadataView, buildPreviewSignals } from "../../
 import { App } from "../App";
 import { MetadataView } from "../MetadataView";
 import { BrowserDatasetTree } from "./BrowserDatasetTree";
-import { BrowserExplorerIcon } from "./BrowserExplorerIcon";
+import { ViewerIcon } from "../components/ViewerIcon";
 import { BrowserWelcome } from "./BrowserWelcome";
 import { getLocalFile, mountDataset } from "./datasetPlatform";
 import { findDatasetDirectories, findDatasetFolders, getDirectoryPicker, type DatasetFolder } from "./datasetFolders";
@@ -152,7 +152,7 @@ export function BrowserViewer() {
           <h1>LeRobot Viewer</h1>
           <input ref={input} type="file" multiple hidden onChange={selectFolder} aria-label="Dataset folder" />
           <button className="browser-select-folder" onClick={chooseFolder}>
-            <BrowserExplorerIcon icon="folder-add" />
+            <ViewerIcon icon="folder-add" />
             Select Dataset Folder
           </button>
         </header>

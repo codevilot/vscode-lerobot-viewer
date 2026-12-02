@@ -85,13 +85,13 @@ async function applyTransaction<T>(
     try {
       await finishFileJournal(journal);
     } catch (rollbackError) {
-      throw new AggregateError([error, rollbackError], `Episode deletion rollback failed. Recovery journal: ${journal.file}`);
+      throw new AggregateError([error, rollbackError], `Dataset edit rollback failed. Recovery journal: ${journal.file}`);
     }
     throw error;
   }
 
   await finishFileJournal(journal).catch((error: unknown) => {
-    console.warn(`Could not clean completed episode deletion ${journal.file}:`, error);
+    console.warn(`Could not clean completed dataset edit ${journal.file}:`, error);
   });
   return result;
 }

@@ -6,6 +6,8 @@
 
 import type { LeRobotEpisode, LeRobotInfo, DatasetVersion, TaskInfo } from "../../types";
 
+export type JsonlWriter = (file: string, records: Record<string, unknown>[]) => Promise<void>;
+
 export interface VideoLocation {
   /** Absolute path on disk to the video file. */
   path: string;
@@ -61,24 +63,24 @@ export interface DatasetAdapter {
    * task metadata (v3.0: meta/tasks.parquet, v2.x: meta/tasks.jsonl) and
    * return an empty list rather than throwing if metadata is missing.
    */
-  loadTasks(ctx: AdapterContext): Promise<TaskInfo[]>;
+  loadTasks(ctx: AdapterContext, strict?: boolean): Promise<TaskInfo[]>;
 
   /**
    * Write task definitions back to disk. Optional — adapters that don't
    * support mutation (v3.0 / unknown) simply omit this method.
    */
-  saveTasks?(root: string, tasks: TaskInfo[]): Promise<void>;
+  saveTasks?(root: string, tasks: TaskInfo[], write?: JsonlWriter): Promise<void>;
 
   /**
    * Read raw episode records from the canonical episode metadata file.
    * Returns undefined when the file doesn't exist. Adapters that don't
    * support mutation omit this method.
    */
-  readEpisodeRecords?(root: string): Promise<Record<string, unknown>[] | undefined>;
+  readEpisodeRecords?(root: string, strict?: boolean): Promise<Record<string, unknown>[] | undefined>;
 
   /**
    * Write episode records back to the canonical episode metadata file.
    * Adapters that don't support mutation omit this method.
    */
-  saveEpisodeRecords?(root: string, records: Record<string, unknown>[]): Promise<void>;
+  saveEpisodeRecords?(root: string, records: Record<string, unknown>[], write?: JsonlWriter): Promise<void>;
 }

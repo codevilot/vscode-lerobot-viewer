@@ -1,111 +1,105 @@
-// Playback controller hook.
-//
-// Owns play/pause, speed, loop, and the smooth-cursor frame value driven
-// by a 60fps requestAnimationFrame loop that polls video.currentTime.
-// Exposes a `seek` callback that pushes scrubs back into all videos.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { EpisodePreviewData } from "../../src/types";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+type Camera = EpisodePreviewData["cameras"][number];
 
-export interface PlaybackState {
+export interface PlaybackController {
   frame: number;
   isPlaying: boolean;
   speed: number;
   loop: boolean;
-}
-
-export interface PlaybackController extends PlaybackState {
   setIsPlaying: (next: boolean | ((prev: boolean) => boolean)) => void;
   setSpeed: (next: number) => void;
   setLoop: (next: boolean | ((prev: boolean) => boolean)) => void;
   seek: (target: number) => void;
+  registerVideo: (key: string, video: HTMLVideoElement | null) => void;
 }
 
 export function usePlayback(
-  videoRefs: RefObject<Map<string, HTMLVideoElement>>,
+  cameras: Camera[],
+  episodeKey: string,
   fps: number,
   totalFrames: number,
-  shardFrameOffset?: number,
 ): PlaybackController {
   const [frame, setFrame] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(false);
+  const videos = useRef(new Map<string, HTMLVideoElement>());
+  const frameRef = useRef(0);
+  const offsets = useMemo(
+    () => new Map(cameras.map((camera) => [camera.key, camera.shardFrameRange?.[0] ?? 0])),
+    [cameras],
+  );
+  const timing = useRef({ fps, totalFrames, offsets, speed });
+  timing.current = { fps: Math.max(1, fps), totalFrames, offsets, speed };
 
-  // Refs avoid re-binding the rAF loop on every render.
-  const fpsRef = useRef(fps);
-  const totalFramesRef = useRef(totalFrames);
-  const shardOffsetRef = useRef(shardFrameOffset ?? 0);
-  fpsRef.current = fps;
-  totalFramesRef.current = totalFrames;
-  shardOffsetRef.current = shardFrameOffset ?? 0;
+  const setEpisodeFrame = useCallback((next: number) => {
+    frameRef.current = next;
+    setFrame(next);
+  }, []);
 
-  // Initialize video currentTime when shard offset changes (v3.0 sharded layouts).
-  // This ensures videos start at the correct position within the shard.
-  useEffect(() => {
-    const map = videoRefs.current;
-    if (!map || shardFrameOffset === undefined) return;
-    const initialTime = shardFrameOffset / Math.max(1, fpsRef.current);
-    for (const v of map.values()) {
-      if (!isNaN(initialTime) && isFinite(initialTime)) {
-        v.currentTime = initialTime;
-      }
+  const seek = useCallback((target: number) => {
+    const { fps, totalFrames, offsets } = timing.current;
+    const clamped = Math.min(Math.max(0, totalFrames - 1), Math.max(0, target));
+    for (const [key, video] of videos.current) {
+      video.currentTime = mediaTime(clamped, offsets.get(key), fps);
     }
-    // Also reset frame display to 0 when shard offset changes
-    setFrame(0);
-  }, [shardFrameOffset, videoRefs]);
+    setEpisodeFrame(clamped);
+  }, [setEpisodeFrame]);
 
-  // Push speed/loop into every <video>.
-  useEffect(() => {
-    const map = videoRefs.current;
-    if (!map) return;
-    for (const v of map.values()) {
-      v.playbackRate = speed;
-      v.loop = loop;
+  const registerVideo = useCallback((key: string, video: HTMLVideoElement | null) => {
+    if (!video) {
+      videos.current.delete(key);
+      return;
     }
-  }, [speed, loop, videoRefs]);
+    const { fps, offsets, speed } = timing.current;
+    video.currentTime = mediaTime(frameRef.current, offsets.get(key), fps);
+    video.playbackRate = speed;
+    videos.current.set(key, video);
+  }, []);
 
-  // 60fps cursor: while playing, sample the first video's currentTime so
-  // graph cursors move smoothly between onTimeUpdate ticks.
+  useEffect(() => {
+    seek(0);
+  }, [episodeKey, offsets, seek]);
+
+  useEffect(() => {
+    for (const video of videos.current.values()) video.playbackRate = speed;
+  }, [speed]);
+
   useEffect(() => {
     if (!isPlaying) return;
     let raf = 0;
     const tick = () => {
-      const map = videoRefs.current;
-      const first = map?.values().next().value;
-      if (first) {
-        const t = first.currentTime;
-        let f = t * fpsRef.current - shardOffsetRef.current;
-        const max = Math.max(0, totalFramesRef.current - 1);
-        if (f >= max) {
-          if (loop) {
-            f = 0;
-            const resetTime = shardOffsetRef.current / Math.max(1, fpsRef.current);
-            if (map) for (const v of map.values()) v.currentTime = resetTime;
-          } else {
-            f = max;
+      const { fps, totalFrames, offsets } = timing.current;
+      for (const [key, video] of videos.current) {
+        if (video.readyState < 2 || video.error) continue;
+        const current = Math.max(0, video.currentTime * fps - (offsets.get(key) ?? 0));
+        const last = Math.max(0, totalFrames - 1);
+        if (video.ended || current >= last) {
+          if (!loop) {
+            setEpisodeFrame(Math.min(current, last));
             setIsPlaying(false);
+            return;
           }
+          seek(0);
+          for (const video of videos.current.values()) {
+            if (video.paused) void video.play().catch(() => {});
+          }
+        } else {
+          setEpisodeFrame(current);
         }
-        setFrame(f);
+        break;
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, loop, videoRefs]);
+  }, [isPlaying, loop, seek, setEpisodeFrame]);
 
-  const seek = useCallback(
-    (target: number) => {
-      const max = Math.max(0, totalFramesRef.current - 1);
-      const clamped = Math.min(max, Math.max(0, target));
-      setFrame(clamped);
-      const time = (shardOffsetRef.current + clamped) / Math.max(1, fpsRef.current);
-      const map = videoRefs.current;
-      if (!map) return;
-      for (const v of map.values()) v.currentTime = time;
-    },
-    [videoRefs],
-  );
+  return { frame, isPlaying, speed, loop, setIsPlaying, setSpeed, setLoop, seek, registerVideo };
+}
 
-  return { frame, isPlaying, speed, loop, setIsPlaying, setSpeed, setLoop, seek };
+function mediaTime(frame: number, offset: number | undefined, fps: number): number {
+  return (frame + (offset ?? 0)) / fps;
 }

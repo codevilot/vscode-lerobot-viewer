@@ -4,6 +4,19 @@ Browse, scrub and inspect Hugging Face [LeRobot](https://github.com/huggingface/
 
 ![LeRobot Viewer](https://raw.githubusercontent.com/codevilot/vscode-lerobot-viewer/main/media/icon.png)
 
+## Try the browser viewer
+
+[Open LeRobot Viewer in your browser](https://codevilot.github.io/vscode-lerobot-viewer/).
+You can test it without installing VS Code or the extension.
+
+1. Click **Select Dataset Folder**.
+2. Choose a LeRobot folder containing `meta/info.json`, or a parent folder
+   containing several datasets. Select additional folders to keep them in the explorer.
+3. Expand a dataset and choose **Metadata** or an episode.
+
+The browser viewer supports read-only previews of v2.0, v2.1, and v3.0 datasets.
+Videos and Parquet files are read on your device.
+
 ## Features
 
 - **Multi-source dataset browser** — local folders, Hugging Face repos, and remote SSH hosts in one tree
@@ -20,17 +33,6 @@ Browse, scrub and inspect Hugging Face [LeRobot](https://github.com/huggingface/
 2. Open a folder containing a LeRobot dataset (`meta/info.json` is the marker).
 3. Click the LeRobot icon in the activity bar — datasets are auto-detected.
 4. Click an episode to preview, or click **Metadata** to open the full schema viewer.
-
-### Browser viewer
-
-Open the [GitHub Pages viewer](https://codevilot.github.io/vscode-lerobot-viewer/), select
-**Select Dataset Folder**, and choose a local dataset folder or a parent folder
-containing several datasets. Select additional folders to add them to the explorer.
-The browser viewer supports read-only previews of v2.0, v2.1, and v3.0 datasets.
-Videos and Parquet files are read on your device.
-
-For local development, run `npm run build:web` and serve `dist/browser` over HTTP.
-GitHub Pages serves the static output from the `gh-pages` branch.
 
 ### Remote (SSH) datasets
 
@@ -85,6 +87,9 @@ webview/
 Adapters are pure-Node (no `vscode` import) so they're unit-testable. The `DatasetVersionDetector` reads `codebase_version` from `info.json` and falls back to layout heuristics for ambiguous datasets.
 
 ## Development
+
+For local development, run `npm run build:web` and serve `dist/browser` over HTTP.
+GitHub Pages serves the static output from the `gh-pages` branch.
 
 ```bash
 npm install

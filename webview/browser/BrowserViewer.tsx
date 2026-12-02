@@ -7,6 +7,8 @@ import type { DatasetSnapshot, EpisodePreviewData } from "../../src/types";
 import { buildEpisodeMeta, buildMetadataView, buildPreviewSignals } from "../../src/webview/previewData";
 import { App } from "../App";
 import { MetadataView } from "../MetadataView";
+import { BrowserDatasetTree } from "./BrowserDatasetTree";
+import { BrowserExplorerIcon } from "./BrowserExplorerIcon";
 import { BrowserWelcome } from "./BrowserWelcome";
 import { getLocalFile, mountDataset } from "./datasetPlatform";
 import { findDatasetDirectories, findDatasetFolders, getDirectoryPicker, type DatasetFolder } from "./datasetFolders";
@@ -145,48 +147,17 @@ export function BrowserViewer() {
 
   return (
     <div className="browser-shell">
-      <aside className="browser-sidebar" aria-label="LeRobot dataset explorer">
+      <aside className="browser-sidebar" aria-label="LeRobot dataset explorer" onKeyDown={(event) => event.stopPropagation()}>
         <header className="browser-sidebar-header">
           <h1>LeRobot Viewer</h1>
           <input ref={input} type="file" multiple hidden onChange={selectFolder} aria-label="Dataset folder" />
           <button className="browser-select-folder" onClick={chooseFolder}>
+            <BrowserExplorerIcon icon="folder-add" />
             Select Dataset Folder
           </button>
         </header>
         {datasets.length > 0 && (
-          <nav className="browser-explorer" aria-label="Datasets">
-            {datasets.map(({ snapshot, mount }) => {
-              const selected = selection?.root === mount.root;
-              return (
-                <details key={mount.root} open={selected} className="browser-dataset-group">
-                  <summary className="browser-dataset" title={mount.folder}>
-                    <span className="browser-dataset-name">{snapshot.descriptor.name}</span>
-                    <span className="browser-dataset-version">{snapshot.version}</span>
-                  </summary>
-                  <button
-                    className="browser-explorer-row"
-                    aria-current={selected && showMetadata ? "page" : undefined}
-                    onClick={() => selectPreview(mount.root)}
-                  >
-                    Metadata
-                  </button>
-                  <details open className="browser-episodes">
-                    <summary>Episodes <span>{snapshot.episodes.length}</span></summary>
-                    {snapshot.episodes.map((episode) => (
-                      <button
-                        key={episode.episodeIndex}
-                        className="browser-explorer-row browser-episode-row"
-                        aria-current={selected && episodeIndex === episode.episodeIndex ? "page" : undefined}
-                        onClick={() => selectPreview(mount.root, episode.episodeIndex)}
-                      >
-                        Episode {String(episode.episodeIndex).padStart(4, "0")}
-                      </button>
-                    ))}
-                  </details>
-                </details>
-              );
-            })}
-          </nav>
+          <BrowserDatasetTree datasets={datasets} selection={selection} onSelect={selectPreview} />
         )}
       </aside>
       <section className="browser-main" aria-label="Viewer">

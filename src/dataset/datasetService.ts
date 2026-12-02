@@ -5,7 +5,7 @@
 //   - Workspace scanning (depth-limited, skips heavy folders)
 //   - Manually-added folders (persisted in globalState)
 //   - Hugging Face descriptors (metadata cached on disk)
-//   - On-demand DatasetSnapshot loading with a tiny LRU
+//   - On-demand DatasetSnapshot loading with request deduplication
 //
 // Emits onDidChange whenever the descriptor list mutates so the
 // TreeDataProvider can refresh.
@@ -55,8 +55,7 @@ export class DatasetService implements vscode.Disposable {
   readonly onDidChange = this._onDidChange.event;
 
   private descriptors: DatasetDescriptor[] = [];
-  private readonly snapshotCache = new Map<string, DatasetSnapshot>();
-  private readonly loadingPromises = new Map<string, Promise<DatasetSnapshot>>();
+  private readonly snapshotCache = new Map<string, Promise<DatasetSnapshot>>();
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.descriptors = this.readPersisted();
@@ -82,47 +81,31 @@ export class DatasetService implements vscode.Disposable {
   async getSnapshot(id: string): Promise<DatasetSnapshot> {
     const cached = this.snapshotCache.get(id);
     if (cached) return cached;
-    const inflight = this.loadingPromises.get(id);
-    if (inflight) return inflight;
 
     const descriptor = this.get(id);
     if (!descriptor) throw new Error(`Unknown dataset id: ${id}`);
 
-    const promise = (async () => {
-      try {
-        await this.ensureSshMetaPresent(descriptor);
-        try {
-          const snap = await loadDataset(descriptor);
-          this.snapshotCache.set(id, snap);
-          return snap;
-        } catch (err) {
-          // Catch races / edge cases that slip past the up-front
-          // ensureSshMetaPresent check: the cache can be wiped between
-          // the access() probe and loadDataset (background stale
-          // sweep), or the descriptor may have lost its `ssh` field
-          // somehow (in which case ensureSshMetaPresent early-
-          // returned). Re-run recovery once and retry.
-          if (
-            descriptor.source === "ssh" &&
-            descriptor.ssh &&
-            isMissingFileError(err)
-          ) {
-            log(
-              `loadDataset ENOENT for ${id}; forcing SSH meta recovery and retrying once`,
-            );
-            await this.ensureSshMetaPresent(descriptor, { force: true });
-            const snap = await loadDataset(descriptor);
-            this.snapshotCache.set(id, snap);
-            return snap;
-          }
-          throw err;
-        }
-      } finally {
-        this.loadingPromises.delete(id);
-      }
-    })();
-    this.loadingPromises.set(id, promise);
+    // Keep a single entry for both pending and resolved snapshots. An
+    // invalidated load can finish for its caller without repopulating the cache.
+    const promise = this.loadSnapshot(descriptor).catch((err) => {
+      if (this.snapshotCache.get(id) === promise) this.snapshotCache.delete(id);
+      throw err;
+    });
+    this.snapshotCache.set(id, promise);
     return promise;
+  }
+
+  private async loadSnapshot(descriptor: DatasetDescriptor): Promise<DatasetSnapshot> {
+    await this.ensureSshMetaPresent(descriptor);
+    try {
+      return await loadDataset(descriptor);
+    } catch (err) {
+      // Recover once if SSH cache cleanup races with the metadata probe.
+      if (descriptor.source !== "ssh" || !descriptor.ssh || !isMissingFileError(err)) throw err;
+      log(`loadDataset ENOENT for ${descriptor.id}; forcing SSH meta recovery and retrying once`);
+      await this.ensureSshMetaPresent(descriptor, { force: true });
+      return loadDataset(descriptor);
+    }
   }
 
   /**

@@ -24,7 +24,8 @@ Browse, scrub and inspect Hugging Face [LeRobot](https://github.com/huggingface/
 ### Browser viewer
 
 Open the [GitHub Pages viewer](https://codevilot.github.io/vscode-lerobot-viewer/), select
-**Open Dataset Folder**, and choose a local folder containing `meta/info.json`.
+**Select Dataset Folder**, and choose a local dataset folder or a parent folder
+containing several datasets. Select additional folders to add them to the explorer.
 The browser viewer supports read-only previews of v2.0, v2.1, and v3.0 datasets.
 Videos and Parquet files are read on your device.
 

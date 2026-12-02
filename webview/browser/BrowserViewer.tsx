@@ -7,53 +7,74 @@ import type { DatasetSnapshot, EpisodePreviewData } from "../../src/types";
 import { buildEpisodeMeta, buildMetadataView, buildPreviewSignals } from "../../src/webview/previewData";
 import { App } from "../App";
 import { MetadataView } from "../MetadataView";
-import { getLocalFile, mountDataset } from "./datasetPlatform";
+import { findDatasetFolders, getLocalFile, mountDataset } from "./datasetPlatform";
 
 type Dataset = { snapshot: DatasetSnapshot; mount: ReturnType<typeof mountDataset> };
 
 export function BrowserViewer() {
-  const [dataset, setDataset] = useState<Dataset>();
-  const [episodeIndex, setEpisodeIndex] = useState<number>();
-  const [showMetadata, setShowMetadata] = useState(false);
-  const [opening, setOpening] = useState(false);
+  const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [selection, setSelection] = useState<{ root: string; episodeIndex?: number }>();
+  const [opening, setOpening] = useState(0);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{ episode: EpisodePreviewData; loading: boolean }>();
   const input = useRef<HTMLInputElement>(null);
   const request = useRef(0);
+  const mounts = useRef(new Set<Dataset["mount"]>());
+  const dataset = datasets.find((item) => item.mount.root === selection?.root);
+  const episodeIndex = selection?.episodeIndex;
+  const showMetadata = !!dataset && episodeIndex === undefined;
 
   useEffect(() => {
     input.current?.setAttribute("webkitdirectory", "");
+    const opened = mounts.current;
+    return () => {
+      for (const mount of opened) mount.dispose();
+      opened.clear();
+    };
   }, []);
 
-  useEffect(() => () => dataset?.mount.dispose(), [dataset]);
-
-  async function openFolder(event: ChangeEvent<HTMLInputElement>) {
+  async function selectFolder(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (!files.length) return;
+
     const current = ++request.current;
-    setOpening(true);
+    const folders = findDatasetFolders(files);
+    if (!folders.size) {
+      setError("Select a folder containing at least one LeRobot dataset (meta/info.json).");
+      return;
+    }
+
+    setOpening((count) => count + 1);
     setError("");
-    let mount: ReturnType<typeof mountDataset> | undefined;
     try {
-      mount = mountDataset(files);
-      getLocalFile(`${mount.root}/meta/info.json`);
-      const snapshot = await loadDatasetSnapshot({
-        id: `browser:${mount.name}`, name: mount.name, root: mount.root, source: "manual",
-      });
-      if (request.current !== current) return;
-      setDataset({ snapshot, mount });
-      mount = undefined;
-      setEpisodeIndex(snapshot.episodes[0]?.episodeIndex);
-      setShowMetadata(!snapshot.episodes.length);
-    } catch (error) {
+      const loaded: Dataset[] = [];
+      const failures: string[] = [];
+      for (const [folder, folderFiles] of folders) {
+        const mount = mountDataset(folder, folderFiles);
+        try {
+          const snapshot = await loadDatasetSnapshot({
+            id: `browser:${mount.root}`, name: mount.name, root: mount.root, source: "manual",
+          });
+          mounts.current.add(mount);
+          loaded.push({ snapshot, mount });
+        } catch (error) {
+          mount.dispose();
+          failures.push(`${folder}: ${(error as Error).message}`);
+        }
+      }
+
+      if (loaded.length) setDatasets((previous) => [...previous, ...loaded]);
       if (request.current === current) {
-        const err = error as Error & { code?: string };
-        setError(err.code === "ENOENT" ? "Choose the dataset folder that contains meta/info.json." : err.message);
+        const first = loaded[0];
+        if (first) {
+          setPreview(undefined);
+          setSelection({ root: first.mount.root, episodeIndex: first.snapshot.episodes[0]?.episodeIndex });
+        }
+        if (failures.length) setError(failures.join("\n"));
       }
     } finally {
-      mount?.dispose();
-      if (request.current === current) setOpening(false);
+      setOpening((count) => count - 1);
     }
   }
 
@@ -96,64 +117,79 @@ export function BrowserViewer() {
   const ready = preview?.episode.episode.episodeIndex === episodeIndex &&
     preview?.episode.dataset.root === dataset?.mount.root;
 
+  function selectPreview(root: string, index?: number) {
+    if (selection?.root === root && episodeIndex === index) return;
+    ++request.current;
+    setSelection({ root, episodeIndex: index });
+    setPreview(undefined);
+    setError("");
+  }
+
   return (
     <div className="browser-shell">
-      <header className="browser-toolbar">
-        <h1>LeRobot Viewer</h1>
-        <input ref={input} type="file" multiple hidden onChange={openFolder} aria-label="Dataset folder" />
-        <button onClick={() => input.current?.click()}>Open Dataset Folder</button>
-        {dataset && (
-          <>
-            <span className="browser-dataset" title={dataset.snapshot.descriptor.name}>
-              {dataset.snapshot.descriptor.name} · {dataset.snapshot.version}
-            </span>
-            <label>
-              Episode
-              <select
-                value={episodeIndex ?? ""}
-                disabled={!dataset.snapshot.episodes.length}
-                onChange={(event) => {
-                  setEpisodeIndex(Number(event.target.value));
-                  setShowMetadata(false);
-                  setPreview(undefined);
-                  setError("");
-                }}
-              >
-                {dataset.snapshot.episodes.map((ep) => (
-                  <option key={ep.episodeIndex} value={ep.episodeIndex}>{ep.episodeIndex}</option>
-                ))}
-              </select>
-            </label>
-            <button
-              disabled={!dataset.snapshot.episodes.length}
-              onClick={() => {
-                setShowMetadata((showing) => !showing);
-                setPreview(undefined);
-                setError("");
-              }}
-            >
-              {showMetadata ? "Episode Preview" : "Dataset Metadata"}
-            </button>
-          </>
+      <aside className="browser-sidebar" aria-label="LeRobot dataset explorer">
+        <header className="browser-sidebar-header">
+          <h1>LeRobot Viewer</h1>
+          <input ref={input} type="file" multiple hidden onChange={selectFolder} aria-label="Dataset folder" />
+          <button className="browser-select-folder" onClick={() => input.current?.click()}>
+            Select Dataset Folder
+          </button>
+        </header>
+        {datasets.length > 0 && (
+          <nav className="browser-explorer" aria-label="Datasets">
+            {datasets.map(({ snapshot, mount }) => {
+              const selected = selection?.root === mount.root;
+              return (
+                <details key={mount.root} open={selected} className="browser-dataset-group">
+                  <summary className="browser-dataset" title={mount.folder}>
+                    <span className="browser-dataset-name">{snapshot.descriptor.name}</span>
+                    <span className="browser-dataset-version">{snapshot.version}</span>
+                  </summary>
+                  <button
+                    className="browser-explorer-row"
+                    aria-current={selected && showMetadata ? "page" : undefined}
+                    onClick={() => selectPreview(mount.root)}
+                  >
+                    Metadata
+                  </button>
+                  <details open className="browser-episodes">
+                    <summary>Episodes <span>{snapshot.episodes.length}</span></summary>
+                    {snapshot.episodes.map((episode) => (
+                      <button
+                        key={episode.episodeIndex}
+                        className="browser-explorer-row browser-episode-row"
+                        aria-current={selected && episodeIndex === episode.episodeIndex ? "page" : undefined}
+                        onClick={() => selectPreview(mount.root, episode.episodeIndex)}
+                      >
+                        Episode {String(episode.episodeIndex).padStart(4, "0")}
+                      </button>
+                    ))}
+                  </details>
+                </details>
+              );
+            })}
+          </nav>
         )}
-      </header>
-      {error && <p className="browser-error" role="alert">{error}</p>}
-      {opening && <p className="browser-status" role="status">Loading dataset…</p>}
-      <main className="browser-content">
-        {dataset && showMetadata ? (
-          <MetadataView key={dataset.mount.root} initial={buildMetadataView(dataset.snapshot)} />
-        ) : ready && preview ? (
-          <App data={preview.episode} signalsLoading={preview.loading} />
-        ) : dataset ? (
-          <p className="browser-status" role="status">Loading episode…</p>
-        ) : (
-          <div className="browser-welcome">
-            <h2>Open a LeRobot dataset</h2>
-            <p>Choose the folder that contains <code>meta/info.json</code>.</p>
-            <p>Videos and signals are read locally in your browser.</p>
-          </div>
-        )}
-      </main>
+      </aside>
+      <section className="browser-main" aria-label="Viewer">
+        {error && <p className="browser-error" role="alert">{error}</p>}
+        {opening > 0 && <p className="browser-status" role="status">Loading dataset…</p>}
+        <div className="browser-content">
+          {dataset && showMetadata ? (
+            <MetadataView key={dataset.mount.root} initial={buildMetadataView(dataset.snapshot)} />
+          ) : ready && preview ? (
+            <App data={preview.episode} signalsLoading={preview.loading} />
+          ) : dataset ? (
+            !error && <p className="browser-status" role="status">Loading episode…</p>
+          ) : (
+            <div className="browser-welcome">
+              <h2>Select a LeRobot dataset</h2>
+              <p>Select a dataset folder or a parent folder containing several datasets.</p>
+              <p>Videos and signals are read locally in your browser.</p>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

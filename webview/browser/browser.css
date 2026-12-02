@@ -18,30 +18,87 @@
   --vscode-errorForeground: #ff9d94;
 }
 
-.browser-shell { display: flex; flex-direction: column; height: 100%; }
-.browser-toolbar {
+.browser-shell {
+  display: grid;
+  grid-template-columns: clamp(195px, 20vw, 265px) minmax(0, 1fr);
+  height: 100%;
+}
+
+.browser-sidebar {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .65rem 1rem;
-  padding: .85rem 1.25rem;
-  border-bottom: 1px solid var(--vscode-panel-border);
+  flex-direction: column;
+  min-height: 0;
+  background: var(--vscode-sideBar-background);
+  border-right: 1px solid var(--vscode-panel-border);
 }
-.browser-toolbar h1 { font-size: 1rem; font-weight: 650; }
-.browser-toolbar button, .browser-toolbar select {
-  padding: .35rem .65rem;
-  border-radius: .3rem;
-  border: 1px solid var(--vscode-input-border);
-  background: var(--vscode-input-background);
+
+.browser-sidebar-header { display: grid; gap: .65rem; padding: .85rem .85rem .75rem; }
+.browser-sidebar-header h1 {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
 }
-.browser-toolbar button:hover { background: var(--vscode-list-hoverBackground); }
-.browser-toolbar button:first-of-type { background: var(--vscode-button-background); }
-.browser-toolbar button:disabled { opacity: .5; cursor: default; }
-.browser-toolbar label { display: flex; align-items: center; gap: .4rem; font-size: .85rem; }
-.browser-dataset { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.browser-select-folder {
+  padding: .35rem .6rem;
+  border-radius: .25rem;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+.browser-select-folder:hover { background: var(--vscode-button-hoverBackground); }
+.browser-sidebar :is(button, summary):focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.browser-explorer { min-height: 0; overflow: auto; }
+.browser-dataset {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .45rem .85rem;
+  border-block: 1px solid var(--vscode-panel-border);
+  font-weight: 650;
+}
+.browser-dataset span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-dataset-version, .browser-episodes summary span {
+  color: var(--vscode-descriptionForeground);
+  font: 11px var(--vscode-editor-font-family);
+}
+.browser-explorer-row, .browser-episodes summary {
+  min-height: 25px;
+  padding: .2rem .85rem;
+  text-align: left;
+}
+.browser-explorer-row { display: block; width: 100%; }
+.browser-explorer-row:hover, .browser-episodes summary:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.browser-explorer-row[aria-current] {
+  background: var(--vscode-list-activeSelectionBackground);
+}
+.browser-episodes summary { cursor: pointer; }
+.browser-episodes summary span { margin-left: .35rem; }
+.browser-episode-row { padding-left: 1.8rem; font-variant-numeric: tabular-nums; }
+
+.browser-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .browser-content { min-height: 0; flex: 1; overflow: auto; }
-.browser-welcome { display: grid; gap: .55rem; padding: clamp(1.25rem, 5vw, 4rem); }
-.browser-welcome h2 { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 650; }
+.browser-welcome { display: grid; gap: .45rem; padding: clamp(1.25rem, 5vw, 3.5rem); }
+.browser-welcome h2 { font-size: 1.2rem; font-weight: 650; }
 .browser-welcome p, .browser-status { color: var(--vscode-descriptionForeground); }
 .browser-status, .browser-error { padding: .6rem 1.25rem; }
 .browser-error { color: var(--vscode-errorForeground); }
+
+@media (max-width: 600px) {
+  .browser-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .browser-sidebar { max-height: 34dvh; border-right: 0; border-bottom: 1px solid var(--vscode-panel-border); }
+  .browser-sidebar-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+}
+.browser-dataset { cursor: pointer; }
+.browser-dataset::-webkit-details-marker { display: none; }
+.browser-dataset::before { content: "▸"; color: var(--vscode-descriptionForeground); }
+.browser-dataset-group[open] > .browser-dataset::before { content: "▾"; }
+.browser-dataset-name { flex: 1; min-width: 0; }
+.browser-error { white-space: pre-line; }

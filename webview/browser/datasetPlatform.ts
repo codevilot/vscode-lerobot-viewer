@@ -21,16 +21,39 @@ export const path = {
   },
 };
 
-export function mountDataset(files: File[]) {
+export function findDatasetFolders(files: File[]): Map<string, File[]> {
+  const folders = new Map<string, File[]>();
+  const infoSuffix = "/meta/info.json";
+  for (const file of files) {
+    const relative = file.webkitRelativePath;
+    if (relative.endsWith(infoSuffix)) {
+      folders.set(relative.slice(0, -infoSuffix.length), []);
+    }
+  }
+  for (const file of files) {
+    let slash = file.webkitRelativePath.lastIndexOf("/");
+    while (slash > 0) {
+      const parent = file.webkitRelativePath.slice(0, slash);
+      const folderFiles = folders.get(parent);
+      if (folderFiles) {
+        folderFiles.push(file);
+        break;
+      }
+      slash = parent.lastIndexOf("/");
+    }
+  }
+  return folders;
+}
+
+export function mountDataset(folder: string, files: File[]) {
   const root = `/dataset-${++nextDataset}`;
-  const name = files[0]?.webkitRelativePath.split("/")[0];
-  if (!name) throw new Error("Choose a dataset folder.");
+  const name = path.basename(folder);
   const directory: Entry = { children: new Set() };
   entries.set(root, directory);
   const mounted = [root];
 
   for (const file of files) {
-    const segments = file.webkitRelativePath.split("/").slice(1);
+    const segments = file.webkitRelativePath.slice(folder.length + 1).split("/");
     let current = root;
     let currentEntry = directory;
     segments.forEach((segment, index) => {
@@ -49,6 +72,7 @@ export function mountDataset(files: File[]) {
   return {
     root,
     name,
+    folder,
     dispose() {
       for (const key of mounted) entries.delete(key);
     },

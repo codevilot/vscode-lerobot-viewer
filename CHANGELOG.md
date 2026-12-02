@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.7
+
+- Keep large video streams available while a preview uses them and close them when the last preview releases them.
+- Keep v3.0 cameras aligned when their video shards start at different times. Clear stale graphs when switching episodes.
+- Download videos and Parquet files from Hugging Face on demand. Re-adding a dataset refreshes its revision, and an older request cannot overwrite the latest selection.
+- Keep incomplete SSH downloads out of the cache and prevent invalidated loads from replacing refreshed dataset metadata.
+- Recover interrupted v2 episode deletions when reopening a dataset, including when the same folder is opened through a symbolic link. Update task names and episode references together on rename or deletion.
+- Check Marketplace version availability and verify that the release tag, lockfile, and packaged extension agree before building a release.
+
 ## 0.1.5
 
 Dataset editing, conversion, and safer SSH cache recovery.

@@ -49,7 +49,7 @@ export async function recoverFileJournals(root: string, current?: string): Promi
     const journal = await readFileJournal(root, file);
     if (!journal) continue;
     if (journal.owner !== process.pid && processIsRunning(journal.owner)) {
-      throw new Error("An episode deletion is still running in another extension host.");
+      throw new Error("A dataset edit is still running in another extension host.");
     }
     await finishFileJournal(journal);
   }

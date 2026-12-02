@@ -19,7 +19,8 @@ import { ensureHuggingFaceDataset } from "./huggingface";
 import { isLeRobotDataset, loadDataset } from "./datasetLoader";
 import { detectDatasetVersion } from "./DatasetVersionDetector";
 import { getAdapter } from "./adapters";
-import { exists } from "./adapters/util";
+import { exists, serializeJsonl } from "./adapters/util";
+import { withFileTransaction } from "./fileTransaction";
 import { deleteV2Episodes } from "./deleteEpisode";
 import type { TaskInfo } from "../types";
 import {
@@ -412,72 +413,42 @@ export class DatasetService implements vscode.Disposable {
     return task;
   }
 
-  /** Rename a task definition. Also updates episode references. */
+  /** Rename a task definition and its episode references together. */
   async renameTask(id: string, oldName: string, newName: string): Promise<void> {
-    const { adapter, root } = await this.getWritableAdapter(id);
-    const ctx = { root, info: await adapter.loadInfo(root) };
-    const tasks = await adapter.loadTasks(ctx);
-    const target = tasks.find((t) => t.task === oldName);
-    if (!target) throw new Error(`Task "${oldName}" not found.`);
-    target.task = newName;
-    await adapter.saveTasks!(root, tasks);
-
-    // Update episode references.
-    const epRecords = await adapter.readEpisodeRecords!(root);
-    if (epRecords) {
-      let updated = 0;
-      for (const rec of epRecords) {
-        const episodeTasks = rec.tasks;
-        if (!Array.isArray(episodeTasks)) continue;
-        const idx = episodeTasks.indexOf(oldName);
-        if (idx >= 0) {
-          episodeTasks[idx] = newName;
-          updated++;
-        }
-      }
-      if (updated > 0) {
-        await adapter.saveEpisodeRecords!(root, epRecords);
-        log(`Updated "${oldName}" → "${newName}" in ${updated} episode(s)`);
-      }
-    }
-
-    this.snapshotCache.delete(id);
+    await this.editTaskReferences(id, oldName, newName);
     log(`Renamed task "${oldName}" → "${newName}" in dataset ${id}`);
   }
 
-  /** Delete a task definition. Removes references from episodes. */
+  /** Delete a task definition and its episode references together. */
   async deleteTask(id: string, taskName: string): Promise<void> {
-    const { adapter, root } = await this.getWritableAdapter(id);
-    const ctx = { root, info: await adapter.loadInfo(root) };
-    const tasks = await adapter.loadTasks(ctx);
-    const filtered = tasks.filter((t) => t.task !== taskName);
-    if (filtered.length === tasks.length) {
-      throw new Error(`Task "${taskName}" not found.`);
-    }
-    await adapter.saveTasks!(root, filtered);
-
-    // Remove references from episodes.
-    const epRecords = await adapter.readEpisodeRecords!(root);
-    if (epRecords) {
-      let updated = 0;
-      for (const rec of epRecords) {
-        const episodeTasks = rec.tasks;
-        if (!Array.isArray(episodeTasks)) continue;
-        const before = episodeTasks.length;
-        const newTasks = episodeTasks.filter((t: unknown) => t !== taskName);
-        if (newTasks.length !== before) {
-          rec.tasks = newTasks;
-          updated++;
-        }
-      }
-      if (updated > 0) {
-        await adapter.saveEpisodeRecords!(root, epRecords);
-        log(`Removed "${taskName}" from ${updated} episode(s)`);
-      }
-    }
-
-    this.snapshotCache.delete(id);
+    await this.editTaskReferences(id, taskName);
     log(`Deleted task "${taskName}" from dataset ${id}`);
+  }
+
+  private async editTaskReferences(id: string, name: string, replacement?: string): Promise<void> {
+    const { adapter, root } = await this.getWritableAdapter(id);
+    await withFileTransaction(root, async (transaction) => {
+      const ctx = { root, info: await adapter.loadInfo(root) };
+      const tasks = await adapter.loadTasks(ctx, true);
+      const target = tasks.find((task) => task.task === name);
+      if (!target) throw new Error(`Task "${name}" not found.`);
+      const records = await adapter.readEpisodeRecords!(root, true);
+      let changed = false;
+      for (const record of records ?? []) {
+        if (!Array.isArray(record.tasks) || !record.tasks.includes(name)) continue;
+        record.tasks = replacement === undefined
+          ? record.tasks.filter((task) => task !== name)
+          : record.tasks.map((task) => task === name ? replacement : task);
+        changed = true;
+      }
+
+      const write = (file: string, rows: Record<string, unknown>[]) => transaction.replace(file, serializeJsonl(rows));
+      if (replacement !== undefined) target.task = replacement;
+      const updated = replacement === undefined ? tasks.filter((task) => task.task !== name) : tasks;
+      await adapter.saveTasks!(root, updated, write);
+      if (records && changed) await adapter.saveEpisodeRecords!(root, records, write);
+    });
+    this.snapshotCache.delete(id);
   }
 
   /** Change the task_index of a task. */

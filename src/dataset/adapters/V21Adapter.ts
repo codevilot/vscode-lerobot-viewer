@@ -68,10 +68,10 @@ export class V21Adapter implements DatasetAdapter {
     return (await exists(abs)) ? { path: abs } : undefined;
   }
 
-  async loadTasks(ctx: AdapterContext): Promise<TaskInfo[]> {
+  async loadTasks(ctx: AdapterContext, strict = false): Promise<TaskInfo[]> {
     // v2.x ships tasks in meta/tasks.jsonl; we also accept a JSON array
     // dropped by older converters.
-    const jsonl = await readJsonlIfExists(path.join(ctx.root, "meta", "tasks.jsonl"));
+    const jsonl = await readJsonlIfExists(path.join(ctx.root, "meta", "tasks.jsonl"), strict);
     if (jsonl && jsonl.length > 0) {
       return jsonl
         .map((row, i): TaskInfo => ({
@@ -83,17 +83,17 @@ export class V21Adapter implements DatasetAdapter {
     return [];
   }
 
-  async saveTasks(root: string, tasks: TaskInfo[]): Promise<void> {
+  async saveTasks(root: string, tasks: TaskInfo[], write = writeJsonl): Promise<void> {
     const records = tasks.map((t) => ({ task_index: t.taskIndex, task: t.task }));
-    await writeJsonl(path.join(root, "meta", "tasks.jsonl"), records);
+    await write(path.join(root, "meta", "tasks.jsonl"), records);
   }
 
-  async readEpisodeRecords(root: string): Promise<Record<string, unknown>[] | undefined> {
-    return readJsonlIfExists(path.join(root, "meta", "episodes.jsonl"));
+  async readEpisodeRecords(root: string, strict = false): Promise<Record<string, unknown>[] | undefined> {
+    return readJsonlIfExists(path.join(root, "meta", "episodes.jsonl"), strict);
   }
 
-  async saveEpisodeRecords(root: string, records: Record<string, unknown>[]): Promise<void> {
-    await writeJsonl(path.join(root, "meta", "episodes.jsonl"), records);
+  async saveEpisodeRecords(root: string, records: Record<string, unknown>[], write = writeJsonl): Promise<void> {
+    await write(path.join(root, "meta", "episodes.jsonl"), records);
   }
 
   async resolveDataFile(

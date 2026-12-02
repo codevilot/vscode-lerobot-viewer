@@ -33,7 +33,7 @@ export async function loadDataset(descriptor: DatasetDescriptor): Promise<Datase
     );
   }
   if (descriptor.source === "huggingface") await ensureHuggingFaceMetadata(descriptor);
-  if (!isRemoteDataset(descriptor)) await recoverFileTransactions(descriptor.root);
+  if (descriptor.source !== "ssh") await recoverFileTransactions(descriptor.root);
   const detection = await detectDatasetVersion(descriptor.root);
   log(`Dataset version for ${descriptor.name}: ${detection.version} (${detection.reason})`);
 

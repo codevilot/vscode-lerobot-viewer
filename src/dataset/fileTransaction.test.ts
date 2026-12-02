@@ -4,7 +4,7 @@ import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cleanup, makeTempDataset } from "./__tests__/testFixtures";
-import { recoverFileTransactions } from "./fileTransaction";
+import { recoverFileTransactions, withFileTransaction } from "./fileTransaction";
 
 const episode = '{"episode_index":0,"length":8}\n';
 const dataFile = "data/chunk-000/episode_000000.parquet";
@@ -56,3 +56,36 @@ for (const stop of ["data", "metadata", "committed"] as const) {
     }
   });
 }
+
+test("opening a symlink alias waits for a live deletion of the same dataset", async (t) => {
+  const root = await makeTempDataset({ [dataFile]: "parquet contents" });
+  const alias = `${root}-alias`;
+  t.after(async () => {
+    await fs.rm(alias, { force: true });
+    await cleanup(root);
+  });
+  await fs.symlink(root, alias, "junction");
+  let staged!: () => void;
+  let resume!: () => void;
+  const started = new Promise<void>((resolve) => { staged = resolve; });
+  const gate = new Promise<void>((resolve) => { resume = resolve; });
+  const deletion = withFileTransaction(root, async (transaction) => {
+    await transaction.remove(join(root, dataFile));
+    staged();
+    await gate;
+  });
+  await started;
+  const reopened = recoverFileTransactions(alias);
+  try {
+    const finished = await Promise.race([
+      reopened.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 100)),
+    ]);
+    assert.equal(finished, false, "alias recovery must wait for the live transaction");
+  } finally {
+    resume();
+    await deletion;
+    await reopened;
+  }
+  await assert.rejects(fs.access(join(root, dataFile)), { code: "ENOENT" });
+});

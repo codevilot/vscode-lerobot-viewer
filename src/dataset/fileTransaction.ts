@@ -13,7 +13,7 @@ const active = new Map<string, Promise<unknown>>();
 const recovering = new Map<string, Promise<void>>();
 
 export async function recoverFileTransactions(root: string): Promise<void> {
-  const key = resolve(root);
+  const key = await fs.realpath(root);
   await active.get(key)?.catch(() => {});
   const existing = recovering.get(key);
   if (existing) return existing;
@@ -31,8 +31,14 @@ export async function withFileTransaction<T>(
   root: string,
   apply: (transaction: FileTransaction) => Promise<T>,
 ): Promise<T> {
-  const key = resolve(root);
-  const operation = applyTransaction(key, apply);
+  const requestedRoot = resolve(root);
+  const key = await fs.realpath(requestedRoot);
+  const previous = active.get(key);
+  const operation = (async () => {
+    await previous?.catch(() => {});
+    await recovering.get(key);
+    return applyTransaction(requestedRoot, apply);
+  })();
   active.set(key, operation);
   try {
     return await operation;
@@ -45,7 +51,6 @@ async function applyTransaction<T>(
   root: string,
   apply: (transaction: FileTransaction) => Promise<T>,
 ): Promise<T> {
-  await recovering.get(root);
   const journal = await createFileJournal(root);
   let result: T;
   try {

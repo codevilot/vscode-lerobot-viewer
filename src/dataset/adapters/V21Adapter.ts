@@ -8,7 +8,7 @@
 // never enumerate `data/**/*.parquet` to derive the list, because that
 // hides missing/extra episodes and won't generalize to v3.0 shards.
 
-import * as path from "node:path";
+import { path } from "#dataset-platform";
 import type { LeRobotEpisode, LeRobotInfo, TaskInfo } from "../../types";
 import type { AdapterContext, DatasetAdapter, VideoLocation } from "./types";
 import {

@@ -1,8 +1,7 @@
 // Helpers shared between dataset adapters. Kept dependency-free so they
 // remain trivially testable.
 
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
+import { fs, path } from "#dataset-platform";
 import type { FeatureSpec, LeRobotInfo } from "../../types";
 
 export async function readJson(file: string): Promise<Record<string, unknown>> {

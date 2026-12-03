@@ -9,6 +9,7 @@
 const esbuild = require("esbuild");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
+const fs = require("node:fs/promises");
 
 const production = process.argv.includes("--production");
 const watch = process.argv.includes("--watch");
@@ -60,37 +61,50 @@ const webviewBuild = {
   loader: { ".css": "empty" },
 };
 
-function runTailwind() {
+function runTailwind(output = "dist/webview.css") {
   const args = [
     path.join("node_modules", ".bin", "tailwindcss"),
     "-i", "webview/main.css",
-    "-o", "dist/webview.css",
+    "-o", output,
     "--postcss",
   ];
   if (production) args.push("--minify");
   if (watch) args.push("--watch");
   const child = spawn(process.execPath, args, { stdio: "inherit" });
-  child.on("exit", (code) => {
-    if (!watch && code !== 0) process.exit(code ?? 1);
+  return new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`Tailwind exited with code ${code}`));
+    });
   });
-  return child;
 }
 
 async function main() {
+  if (process.argv.includes("--standalone")) {
+    const output = "dist/browser";
+    await fs.mkdir(output, { recursive: true });
+    await Promise.all([
+      esbuild.build({ ...webviewBuild, entryPoints: ["webview/browser/main.tsx"], outfile: `${output}/viewer.js` }),
+      runTailwind(`${output}/viewer.css`),
+      ...["index.html", "browser.css", "preview-dex3.webp", "preview-so101.webp"].map((file) => fs.copyFile(`webview/browser/${file}`, `${output}/${file}`)),
+    ]);
+    return;
+  }
   if (watch) {
     const [extCtx, webCtx] = await Promise.all([
       esbuild.context(extensionBuild),
       esbuild.context(webviewBuild),
     ]);
     await Promise.all([extCtx.watch(), webCtx.watch()]);
-    runTailwind();
+    void runTailwind().catch(console.error);
     console.log("[esbuild] watching...");
   } else {
     await Promise.all([
       esbuild.build(extensionBuild),
       esbuild.build(webviewBuild),
     ]);
-    runTailwind();
+    await runTailwind();
   }
 }
 

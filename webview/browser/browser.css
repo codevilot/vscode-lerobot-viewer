@@ -1,0 +1,131 @@
+:root {
+  color-scheme: dark;
+  --vscode-foreground: #dce2ec;
+  --vscode-editor-background: #11151c;
+  --vscode-sideBar-background: #181e28;
+  --vscode-panel-border: #323c4b;
+  --vscode-focusBorder: #6dbaff;
+  --vscode-descriptionForeground: #a3adbd;
+  --vscode-button-background: #28649c;
+  --vscode-button-foreground: #fff;
+  --vscode-button-hoverBackground: #347bbd;
+  --vscode-input-background: #181e28;
+  --vscode-input-foreground: #dce2ec;
+  --vscode-input-border: #3a4657;
+  --vscode-list-hoverBackground: #252f3e;
+  --vscode-list-activeSelectionBackground: #294360;
+  --vscode-editor-font-family: ui-monospace, monospace;
+  --vscode-errorForeground: #ff9d94;
+}
+
+.browser-shell {
+  display: grid;
+  grid-template-columns: clamp(195px, 20vw, 265px) minmax(0, 1fr);
+  height: 100%;
+}
+
+.browser-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--vscode-sideBar-background);
+  border-right: 1px solid var(--vscode-panel-border);
+}
+
+.browser-sidebar-header { display: grid; gap: .65rem; padding: .85rem .85rem .75rem; }
+.browser-sidebar-header h1 {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.browser-select-folder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  padding: .35rem .6rem;
+  border-radius: .25rem;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+.browser-select-folder:hover { background: var(--vscode-button-hoverBackground); }
+.browser-sidebar button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.browser-explorer { min-height: 0; overflow: auto; padding: .2rem .35rem; }
+.browser-tree-row {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  width: 100%;
+  min-height: 26px;
+  padding: 0 .45rem;
+  border-radius: 4px;
+  text-align: left;
+  white-space: nowrap;
+}
+.browser-tree-row[aria-level="2"] { padding-left: 1.45rem; }
+.browser-tree-row[aria-level="3"] { padding-left: 2.25rem; }
+.browser-tree-row:hover { background: var(--vscode-list-hoverBackground); }
+.browser-tree-row[aria-selected="true"] {
+  background: var(--vscode-list-activeSelectionBackground);
+}
+.browser-tree-disclosure {
+  display: grid;
+  place-items: center;
+  flex: 0 0 14px;
+  color: var(--vscode-descriptionForeground);
+}
+.browser-tree-disclosure .lr-viewer-icon { width: 14px; height: 14px; transition: transform 120ms ease; }
+.browser-tree-row[aria-expanded="true"] .browser-tree-disclosure .lr-viewer-icon { transform: rotate(90deg); }
+.browser-tree-icon { color: var(--vscode-descriptionForeground); }
+.browser-tree-row[data-kind^="folder"] .browser-tree-icon { color: #b6c4d7; }
+.browser-tree-row[aria-selected="true"] .browser-tree-icon { color: var(--vscode-focusBorder); }
+@media (prefers-reduced-motion: reduce) {
+  .browser-tree-disclosure .lr-viewer-icon { transition: none; }
+}
+.browser-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.browser-tree-secondary {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground);
+  font: 11px var(--vscode-editor-font-family);
+}
+
+.browser-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.browser-content { min-height: 0; flex: 1; overflow: auto; }
+.browser-welcome { display: grid; gap: .45rem; padding: clamp(1.25rem, 5vw, 3.5rem); }
+.browser-welcome h2 { font-size: 1.2rem; font-weight: 650; }
+.browser-welcome p, .browser-status { color: var(--vscode-descriptionForeground); }
+.browser-status, .browser-error { padding: .6rem 1.25rem; }
+.browser-error { color: var(--vscode-errorForeground); }
+
+@media (max-width: 600px) {
+  .browser-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .browser-sidebar { max-height: 34dvh; border-right: 0; border-bottom: 1px solid var(--vscode-panel-border); }
+  .browser-sidebar-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+}
+.browser-error { white-space: pre-line; }
+
+.browser-welcome ol { list-style: decimal; padding-left: 1.25rem; }
+.browser-welcome li + li { margin-top: .25rem; }
+.browser-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 1rem;
+  max-width: 90rem;
+  margin-top: .8rem;
+}
+.browser-examples figure {
+  overflow: hidden;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: .35rem;
+  background: var(--vscode-sideBar-background);
+}
+.browser-examples img { display: block; width: 100%; height: auto; }
+.browser-examples figcaption { display: grid; gap: .12rem; padding: .55rem .75rem; }
+.browser-examples figcaption a { color: var(--vscode-focusBorder); }
+.browser-examples figcaption a:hover { text-decoration: underline; }

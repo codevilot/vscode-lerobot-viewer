@@ -383,9 +383,16 @@
       }
     }
   },
+  "imports": {
+    "#dataset-platform": {
+      "browser": "./webview/browser/datasetPlatform.ts",
+      "default": "./src/dataset/datasetPlatform.ts"
+    }
+  },
   "scripts": {
     "vscode:prepublish": "npm run build",
     "build": "node esbuild.js --production",
+    "build:web": "node esbuild.js --production --standalone",
     "watch": "node esbuild.js --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",

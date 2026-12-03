@@ -18,6 +18,10 @@ declare function acquireVsCodeApi(): VsCodeApi;
 
 let cached: WebviewBridge | undefined;
 
+export function installWebviewBridge(bridge: WebviewBridge): void {
+  cached = bridge;
+}
+
 export function getBridge(): WebviewBridge {
   if (cached) return cached;
   const api = acquireVsCodeApi();

@@ -139,12 +139,7 @@ function SkeletonRow() {
 function ColumnHeader({ label, count }: { label: string; count: number }) {
   return (
     <div className="flex items-center justify-between px-2.5 py-1 text-[11px] font-semibold tracking-wider text-[color-mix(in_srgb,var(--vscode-foreground)_60%,transparent)]">
-      <span className="flex items-center gap-1.5">
-        <span aria-hidden className="text-[9px] opacity-60">
-          ▼
-        </span>
-        {label}
-      </span>
+      <span>{label}</span>
       <span className="text-[10px] tabular-nums opacity-70">{count}</span>
     </div>
   );

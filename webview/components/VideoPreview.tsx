@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { ViewerIcon } from "./ViewerIcon";
 import type { EpisodePreviewData } from "../../src/types";
 
 interface Props {
@@ -53,7 +54,7 @@ export function VideoPreview({
             title="Hide camera"
             aria-label="Hide camera"
           >
-            <span aria-hidden>👁</span>
+            <ViewerIcon icon="hide-camera" />
           </button>
         </div>
         <span>No video file resolved</span>
@@ -76,7 +77,7 @@ export function VideoPreview({
             title="Hide this camera"
             aria-label="Hide camera"
           >
-            <span aria-hidden>👁</span>
+            <ViewerIcon icon="hide-camera" />
           </button>
           <button
             type="button"
@@ -85,7 +86,7 @@ export function VideoPreview({
             title={isFocused ? "Restore grid" : "Focus this camera"}
             aria-label={isFocused ? "Restore camera grid" : "Focus camera"}
           >
-            <span aria-hidden>{isFocused ? "⤡" : "⤢"}</span>
+            <ViewerIcon icon={isFocused ? "restore" : "expand"} />
           </button>
         </div>
       </figcaption>

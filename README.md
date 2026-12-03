@@ -91,6 +91,9 @@ Adapters are pure-Node (no `vscode` import) so they're unit-testable. The `Datas
 
 ## Development
 
+For local development, run `npm run build:web` and serve `dist/browser` over HTTP.
+GitHub Pages serves the static output from the `gh-pages` branch.
+
 ```bash
 npm install
 npm run watch          # esbuild + tailwind in watch mode
